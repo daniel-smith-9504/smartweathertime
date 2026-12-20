@@ -1,0 +1,499 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../widgets/common.dart';
+
+enum _TimerPhase { idle, running, paused, finished }
+
+/// 倒计时器：预设时长 / 自定义分钟、圆环进度、暂停继续、+1 分钟、结束提醒。
+class TimerView extends StatefulWidget {
+  const TimerView({super.key});
+
+  @override
+  State<TimerView> createState() => _TimerViewState();
+}
+
+class _TimerViewState extends State<TimerView> {
+  static const List<Duration> _presets = [
+    Duration(minutes: 1),
+    Duration(minutes: 3),
+    Duration(minutes: 5),
+    Duration(minutes: 10),
+    Duration(minutes: 15),
+    Duration(minutes: 25),
+    Duration(minutes: 45),
+    Duration(hours: 1),
+  ];
+
+  Duration _duration = const Duration(minutes: 5);
+  Duration _remaining = const Duration(minutes: 5);
+  DateTime? _endAt;
+  Timer? _ticker;
+  _TimerPhase _phase = _TimerPhase.idle;
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  void _setPreset(Duration d) {
+    setState(() {
+      _duration = d;
+      _remaining = d;
+    });
+  }
+
+  void _start() {
+    _ticker?.cancel();
+    setState(() {
+      _remaining = _duration;
+      _endAt = DateTime.now().add(_duration);
+      _phase = _TimerPhase.running;
+    });
+    _runTicker();
+  }
+
+  void _runTicker() {
+    _ticker?.cancel();
+    _ticker = Timer.periodic(const Duration(milliseconds: 100), (_) {
+      final end = _endAt;
+      if (end == null) return;
+      final left = end.difference(DateTime.now());
+      if (left <= Duration.zero) {
+        _finish();
+      } else if (mounted) {
+        setState(() => _remaining = left);
+      }
+    });
+  }
+
+  void _pause() {
+    _ticker?.cancel();
+    _ticker = null;
+    final end = _endAt;
+    setState(() {
+      var left = end == null ? _remaining : end.difference(DateTime.now());
+      if (left.isNegative) left = Duration.zero;
+      _remaining = left;
+      _phase = _TimerPhase.paused;
+    });
+  }
+
+  void _resume() {
+    setState(() {
+      _endAt = DateTime.now().add(_remaining);
+      _phase = _TimerPhase.running;
+    });
+    _runTicker();
+  }
+
+  void _reset() {
+    _ticker?.cancel();
+    _ticker = null;
+    setState(() {
+      _phase = _TimerPhase.idle;
+      _remaining = _duration;
+      _endAt = null;
+    });
+  }
+
+  void _addMinute() {
+    setState(() {
+      _duration = _duration + const Duration(minutes: 1);
+      _remaining = _remaining + const Duration(minutes: 1);
+      if (_endAt != null) _endAt = _endAt!.add(const Duration(minutes: 1));
+    });
+  }
+
+  void _finish() {
+    _ticker?.cancel();
+    _ticker = null;
+    setState(() {
+      _phase = _TimerPhase.finished;
+      _remaining = Duration.zero;
+      _endAt = null;
+    });
+    SystemSound.play(SystemSoundType.alert);
+    HapticFeedback.heavyImpact();
+    if (mounted) {
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('⏰ 计时结束！'),
+            duration: Duration(seconds: 4),
+          ),
+        );
+    }
+  }
+
+  static String _two(int v) => v.toString().padLeft(2, '0');
+
+  static String formatRemaining(Duration d) {
+    final total = ((d.inMilliseconds + 999) ~/ 1000).clamp(0, 359999);
+    final h = total ~/ 3600;
+    final m = (total % 3600) ~/ 60;
+    final s = total % 60;
+    if (h > 0) return '$h:${_two(m)}:${_two(s)}';
+    return '${_two(m)}:${_two(s)}';
+  }
+
+  static String formatPreset(Duration d) {
+    if (d.inHours >= 1 && d.inMinutes % 60 == 0) return '${d.inHours} 小时';
+    return '${d.inMinutes} 分钟';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final active = _phase == _TimerPhase.running || _phase == _TimerPhase.paused;
+
+    double progress;
+    Color ringColor;
+    switch (_phase) {
+      case _TimerPhase.idle:
+        progress = 0;
+        ringColor = scheme.primary;
+      case _TimerPhase.running:
+      case _TimerPhase.paused:
+        progress = _duration.inMilliseconds == 0 ? 0 : 1 - (_remaining.inMilliseconds / _duration.inMilliseconds).clamp(0.0, 1.0);
+        ringColor = scheme.primary;
+      case _TimerPhase.finished:
+        progress = 1;
+        ringColor = const Color(0xFF22A06B);
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
+      physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+      children: [
+        const SizedBox(height: 8),
+        Center(
+          child: _TimerRing(
+            progress: progress,
+            color: ringColor,
+            trackColor: scheme.surfaceContainerHigh,
+            size: 246,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  _phase == _TimerPhase.finished ? '00:00' : formatRemaining(active ? _remaining : _duration),
+                  style: TextStyle(
+                    fontSize: 58,
+                    fontWeight: FontWeight.w300,
+                    height: 1.05,
+                    letterSpacing: 0.5,
+                    color: _phase == _TimerPhase.running ? scheme.onSurface : scheme.onSurface.withValues(alpha: 0.9),
+                    fontFeatures: const [ui.FontFeature.tabularFigures()],
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  switch (_phase) {
+                    _TimerPhase.idle => '选择时长后开始计时',
+                    _TimerPhase.running => '倒计时中…',
+                    _TimerPhase.paused => '已暂停',
+                    _TimerPhase.finished => '时间到！',
+                  },
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: _phase == _TimerPhase.finished ? const Color(0xFF22A06B) : scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 26),
+        if (_phase == _TimerPhase.idle) ..._buildIdleControls(scheme),
+        if (active) ..._buildActiveControls(scheme),
+        if (_phase == _TimerPhase.finished) ..._buildFinishedControls(),
+      ],
+    );
+  }
+
+  List<Widget> _buildIdleControls(ColorScheme scheme) {
+    return [
+      Center(
+        child: Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final p in _presets)
+              _PresetPill(
+                label: formatPreset(p),
+                selected: p == _duration,
+                onTap: () => _setPreset(p),
+              ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 20),
+      BreezyCard(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          children: [
+            SoftIcon(icon: Icons.tune_rounded, size: 36, color: scheme.primary),
+            const SizedBox(width: 12),
+            Text('自定义时长', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: scheme.onSurface)),
+            const Spacer(),
+            IconButton.filledTonal(
+              tooltip: '减少 1 分钟',
+              onPressed: _duration.inMinutes > 1 ? () => _setPreset(_duration - const Duration(minutes: 1)) : null,
+              icon: const Icon(Icons.remove_rounded, size: 20),
+              visualDensity: VisualDensity.compact,
+            ),
+            SizedBox(
+              width: 78,
+              child: Text(
+                _duration == const Duration(hours: 1) ? '1 小时' : '${_duration.inMinutes} 分钟',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: scheme.onSurface),
+              ),
+            ),
+            IconButton.filledTonal(
+              tooltip: '增加 1 分钟',
+              onPressed: _duration.inMinutes < 180 ? () => _setPreset(_duration + const Duration(minutes: 1)) : null,
+              icon: const Icon(Icons.add_rounded, size: 20),
+              visualDensity: VisualDensity.compact,
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 22),
+      SizedBox(
+        height: 54,
+        child: FilledButton.icon(
+          onPressed: _start,
+          icon: const Icon(Icons.play_arrow_rounded, size: 24),
+          label: const Text('开始计时', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _buildActiveControls(ColorScheme scheme) {
+    final running = _phase == _TimerPhase.running;
+    return [
+      Row(
+        children: [
+          Expanded(
+            child: SizedBox(
+              height: 52,
+              child: OutlinedButton.icon(
+                onPressed: _reset,
+                icon: const Icon(Icons.close_rounded, size: 20),
+                label: const Text('取消'),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            flex: 2,
+            child: SizedBox(
+              height: 52,
+              child: FilledButton.icon(
+                onPressed: running ? _pause : _resume,
+                icon: Icon(running ? Icons.pause_rounded : Icons.play_arrow_rounded, size: 23),
+                label: Text(running ? '暂停' : '继续', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                style: FilledButton.styleFrom(
+                  backgroundColor: running ? const Color(0xFFE58A2B) : scheme.primary,
+                  foregroundColor: Colors.white,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      Center(
+        child: TextButton.icon(
+          onPressed: _addMinute,
+          icon: const Icon(Icons.add_rounded, size: 18),
+          label: const Text('加 1 分钟'),
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _buildFinishedControls() {
+    return [
+      Row(
+        children: [
+          Expanded(
+            child: SizedBox(
+              height: 52,
+              child: OutlinedButton.icon(
+                onPressed: _reset,
+                icon: const Icon(Icons.restart_alt_rounded, size: 20),
+                label: const Text('返回设置'),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: SizedBox(
+              height: 52,
+              child: FilledButton.icon(
+                onPressed: _start,
+                icon: const Icon(Icons.replay_rounded, size: 20),
+                label: const Text('再来一次'),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ];
+  }
+}
+
+class _PresetPill extends StatelessWidget {
+  const _PresetPill({required this.label, required this.selected, required this.onTap});
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: selected ? scheme.primary : scheme.surfaceContainerLow,
+      shape: const StadiumBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+              color: selected ? scheme.onPrimary : scheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TimerRing extends StatelessWidget {
+  const _TimerRing({
+    required this.progress,
+    required this.color,
+    required this.trackColor,
+    required this.size,
+    required this.child,
+  });
+
+  final double progress;
+  final Color color;
+  final Color trackColor;
+  final double size;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _RingPainter(progress: progress, color: color, trackColor: trackColor),
+        child: Center(child: child),
+      ),
+    );
+  }
+}
+
+class _RingPainter extends CustomPainter {
+  _RingPainter({required this.progress, required this.color, required this.trackColor});
+
+  final double progress;
+  final Color color;
+  final Color trackColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height / 2);
+    final r = size.shortestSide / 2 - 9;
+    final rect = Rect.fromCircle(center: c, radius: r);
+    const stroke = 11.0;
+
+    // 外圈分钟刻度（60 格）
+    for (var i = 0; i < 60; i++) {
+      final a = i * math.pi / 30 - math.pi / 2;
+      final major = i % 5 == 0;
+      canvas.drawLine(
+        c + Offset(math.cos(a), math.sin(a)) * (r + 14),
+        c + Offset(math.cos(a), math.sin(a)) * (r + (major ? 21 : 17)),
+        Paint()
+          ..color = trackColor
+          ..strokeWidth = major ? 2.2 : 1.2
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+
+    // 轨道
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..color = trackColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke,
+    );
+
+    final p = progress.clamp(0.0, 1.0);
+    if (p > 0.001) {
+      // 进度弧
+      canvas.drawArc(
+        rect,
+        -math.pi / 2,
+        2 * math.pi * p,
+        false,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke
+          ..strokeCap = StrokeCap.round,
+      );
+      // 进度端点的小圆点
+      final angle = -math.pi / 2 + 2 * math.pi * p;
+      final tip = c + Offset(math.cos(angle), math.sin(angle)) * r;
+      canvas.drawCircle(
+        tip,
+        8,
+        Paint()
+          ..color = color.withValues(alpha: 0.25)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+      );
+      canvas.drawCircle(tip, 4.2, Paint()..color = Colors.white);
+      canvas.drawCircle(
+        tip,
+        4.2,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.4,
+      );
+    } else {
+      // 起点标记
+      final start = c + const Offset(0, -1) * r;
+      canvas.drawCircle(start, 4.2, Paint()..color = color);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _RingPainter old) =>
+      old.progress != progress || old.color != color || old.trackColor != trackColor;
+}

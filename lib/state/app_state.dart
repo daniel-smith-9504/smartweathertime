@@ -1,0 +1,439 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../models/alarm.dart';
+import '../models/app_settings.dart';
+import '../models/calendar_event.dart';
+import '../models/city.dart';
+import '../models/weather.dart';
+import '../models/world_clock_city.dart';
+import '../services/geo_service.dart';
+import '../services/storage.dart';
+import '../services/weather_service.dart';
+
+/// 全局应用状态：设置、城市与天气缓存、日程、闹钟、世界时钟。
+class AppState extends ChangeNotifier {
+  AppState({
+    required Storage storage,
+    WeatherService? weatherService,
+    GeoService? geoService,
+    this.enableAutoRefresh = true,
+  // ignore: prefer_initializing_formals
+  })  : _storage = storage,
+        _weatherService = weatherService ?? WeatherService(),
+        _geoService = geoService ?? GeoService();
+
+  final Storage _storage;
+  final WeatherService _weatherService;
+  final GeoService _geoService;
+  final bool enableAutoRefresh;
+
+  /// 天气数据超过该时长后视为过期。
+  static const Duration staleAfter = Duration(minutes: 10);
+
+  AppSettings settings = const AppSettings();
+  List<City> cities = [];
+  int selectedCityIndex = 0;
+
+  final Map<String, WeatherData> _weather = {};
+  final Set<String> _loading = {};
+  final Map<String, String> _errors = {};
+  final Set<String> _refreshedThisSession = {};
+
+  List<CalendarEvent> events = [];
+  List<Alarm> alarms = [];
+  List<WorldClockCity> worldClocks = [];
+
+  Timer? _autoRefreshTimer;
+  bool initialized = false;
+
+  // ---------------------------------------------------------------------------
+  // 初始化
+  // ---------------------------------------------------------------------------
+
+  Future<void> init() async {
+    final rawSettings = _storage.readJson(Storage.kSettings);
+    if (rawSettings is Map<String, dynamic>) {
+      settings = AppSettings.fromJson(rawSettings);
+    }
+
+    final rawCities = _storage.readJson(Storage.kCities);
+    if (rawCities is List) {
+      cities = rawCities.whereType<Map>().map((e) => City.fromJson(Map<String, dynamic>.from(e))).toList();
+    }
+    final savedIndex = _storage.readJson(Storage.kSelectedCity);
+    if (savedIndex is int && savedIndex >= 0 && savedIndex < cities.length) {
+      selectedCityIndex = savedIndex;
+    }
+
+    final rawCache = _storage.readJson(Storage.kWeatherCache);
+    if (rawCache is Map) {
+      rawCache.forEach((key, value) {
+        if (value is Map && value['weather'] is Map) {
+          try {
+            _weather[key.toString()] = WeatherData.fromJson(Map<String, dynamic>.from(value['weather'] as Map));
+          } catch (_) {
+            // 忽略损坏的缓存条目
+          }
+        }
+      });
+    }
+
+    final rawEvents = _storage.readJson(Storage.kEvents);
+    if (rawEvents is List) {
+      events = rawEvents
+          .whereType<Map>()
+          .map((e) => CalendarEvent.fromJson(Map<String, dynamic>.from(e)))
+          .toList()
+        ..sort(_compareEvents);
+    }
+    final rawAlarms = _storage.readJson(Storage.kAlarms);
+    if (rawAlarms is List) {
+      alarms = rawAlarms.whereType<Map>().map((e) => Alarm.fromJson(Map<String, dynamic>.from(e))).toList()
+        ..sort((a, b) => (a.hour * 60 + a.minute).compareTo(b.hour * 60 + b.minute));
+    }
+    final rawClocks = _storage.readJson(Storage.kWorldClocks);
+    if (rawClocks is List) {
+      worldClocks = rawClocks
+          .whereType<Map>()
+          .map((e) => WorldClockCity.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+    } else if (rawClocks == null) {
+      // 首次启动：预置三座城市，世界时钟页开箱即用。
+      worldClocks = kWorldCities.where((c) => ['london', 'nyc', 'tokyo'].contains(c.id)).toList();
+    }
+
+    if (cities.isEmpty) {
+      City? located;
+      try {
+        located = await _geoService.ipLocation();
+      } catch (_) {
+        located = null;
+      }
+      cities = [located ?? kDefaultCity];
+      selectedCityIndex = 0;
+      await _saveCities();
+      await _storage.writeJson(Storage.kSelectedCity, selectedCityIndex);
+    }
+    if (!_storage.initialized) {
+      await _storage.markInitialized();
+    }
+
+    initialized = true;
+    notifyListeners();
+
+    _startAutoRefresh();
+    // 启动后立即刷新当前城市（有缓存则先展示缓存）。
+    refreshSelected(silent: true);
+  }
+
+  void _startAutoRefresh() {
+    if (!enableAutoRefresh || _autoRefreshTimer != null) return;
+    _autoRefreshTimer = Timer.periodic(const Duration(minutes: 5), (_) {
+      final city = selectedCity;
+      if (city != null) refreshCity(city, silent: true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _autoRefreshTimer?.cancel();
+    super.dispose();
+  }
+
+  // ---------------------------------------------------------------------------
+  // 城市与天气
+  // ---------------------------------------------------------------------------
+
+  City? get selectedCity => (selectedCityIndex >= 0 && selectedCityIndex < cities.length) ? cities[selectedCityIndex] : null;
+
+  WeatherData? weatherFor(City city) => _weather[city.key];
+  WeatherData? get selectedWeather => selectedCity == null ? null : weatherFor(selectedCity!);
+  bool isLoading(City city) => _loading.contains(city.key);
+  String? errorFor(City city) => _errors[city.key];
+
+  DateTime? fetchedAtFor(City city) => _weather[city.key]?.fetchedAt;
+
+  /// 是否需要（重新）拉取：无数据、已过期或强制刷新。
+  bool needsRefresh(City city, {bool force = false}) {
+    if (force) return true;
+    final data = _weather[city.key];
+    if (data == null) return true;
+    return DateTime.now().difference(data.fetchedAt) > staleAfter;
+  }
+
+  Future<void> refreshCity(City city, {bool force = false, bool silent = false}) async {
+    final key = city.key;
+    if (_loading.contains(key)) return;
+    if (!force && !needsRefresh(city)) return;
+    // 静默刷新时若本会话已经成功拉取过且数据新鲜，则跳过。
+    if (silent && _refreshedThisSession.contains(key) && !needsRefresh(city)) return;
+
+    _loading.add(key);
+    _errors.remove(key);
+    if (!silent) notifyListeners();
+    try {
+      final data = await _weatherService.fetchWeather(city.latitude, city.longitude);
+      _weather[key] = data;
+      _refreshedThisSession.add(key);
+      _errors.remove(key);
+      await _saveWeatherCache();
+    } on WeatherException catch (e) {
+      _errors[key] = e.message;
+    } catch (_) {
+      _errors[key] = '获取天气失败，请稍后重试';
+    } finally {
+      _loading.remove(key);
+      notifyListeners();
+    }
+  }
+
+  Future<void> refreshSelected({bool force = false, bool silent = false}) async {
+    final city = selectedCity;
+    if (city != null) await refreshCity(city, force: force, silent: silent);
+  }
+
+  Future<void> selectCity(int index) async {
+    if (index < 0 || index >= cities.length) return;
+    selectedCityIndex = index;
+    notifyListeners();
+    await _storage.writeJson(Storage.kSelectedCity, selectedCityIndex);
+    await refreshCity(cities[index], silent: true);
+  }
+
+  Future<void> addCity(City city, {bool select = true}) async {
+    final existing = cities.indexWhere((c) => c.key == city.key);
+    if (existing >= 0) {
+      if (select) await selectCity(existing);
+      return;
+    }
+    cities.add(city);
+    await _saveCities();
+    if (select) {
+      selectedCityIndex = cities.length - 1;
+      await _storage.writeJson(Storage.kSelectedCity, selectedCityIndex);
+    }
+    notifyListeners();
+    // 不阻塞界面：后台拉取新城市天气。
+    unawaited(refreshCity(city, force: true));
+  }
+
+  /// 添加或更新“我的位置”（IP 定位）。
+  Future<City?> addCurrentLocation() async {
+    City? located;
+    try {
+      located = await _geoService.ipLocation();
+    } catch (_) {
+      located = null;
+    }
+    if (located == null) return null;
+    final existingIndex = cities.indexWhere((c) => c.isCurrentLocation);
+    if (existingIndex >= 0) {
+      final old = cities[existingIndex];
+      if (old.key == located.key) {
+        // 坐标没变，仅更新名称信息。
+        cities[existingIndex] = located;
+        await _saveCities();
+        notifyListeners();
+        return cities[existingIndex];
+      }
+      // 位置变化：替换旧“我的位置”，并清理旧缓存键。
+      _weather.remove(old.key);
+      cities[existingIndex] = located;
+      if (selectedCityIndex == existingIndex) {
+        await _saveCities();
+        notifyListeners();
+        await refreshCity(located, force: true);
+      } else {
+        await _saveCities();
+        notifyListeners();
+        unawaited(refreshCity(located, force: true));
+      }
+      return located;
+    }
+    await addCity(located);
+    return located;
+  }
+
+  Future<void> removeCityAt(int index) async {
+    if (index < 0 || index >= cities.length) return;
+    final removed = cities.removeAt(index);
+    _errors.remove(removed.key);
+    if (cities.isEmpty) {
+      cities.add(kDefaultCity);
+      selectedCityIndex = 0;
+    } else if (selectedCityIndex >= cities.length) {
+      selectedCityIndex = cities.length - 1;
+    } else if (index < selectedCityIndex) {
+      selectedCityIndex--;
+    } else if (index == selectedCityIndex) {
+      selectedCityIndex = selectedCityIndex.clamp(0, cities.length - 1);
+    }
+    await _saveCities();
+    await _storage.writeJson(Storage.kSelectedCity, selectedCityIndex);
+    notifyListeners();
+    final city = selectedCity;
+    if (city != null) await refreshCity(city, silent: true);
+  }
+
+  Future<void> reorderCities(int oldIndex, int newIndex) async {
+    if (oldIndex < 0 || oldIndex >= cities.length) return;
+    final target = newIndex.clamp(0, cities.length - 1);
+    if (target == oldIndex) return;
+    final selected = selectedCity;
+    final moved = cities.removeAt(oldIndex);
+    cities.insert(target, moved);
+    if (selected != null) {
+      selectedCityIndex = cities.indexWhere((c) => c.key == selected.key);
+    }
+    await _saveCities();
+    await _storage.writeJson(Storage.kSelectedCity, selectedCityIndex);
+    notifyListeners();
+  }
+
+  Future<void> _saveCities() async {
+    await _storage.writeJson(Storage.kCities, cities.map((e) => e.toJson()).toList());
+  }
+
+  Future<void> _saveWeatherCache() async {
+    final payload = <String, dynamic>{};
+    _weather.forEach((key, value) {
+      payload[key] = {
+        'weather': value.toJson(),
+        'fetchedAt': value.fetchedAt.toIso8601String(),
+      };
+    });
+    await _storage.writeJson(Storage.kWeatherCache, payload);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 设置
+  // ---------------------------------------------------------------------------
+
+  Future<void> updateSettings(AppSettings next) async {
+    settings = next;
+    notifyListeners();
+    await _storage.writeJson(Storage.kSettings, settings.toJson());
+  }
+
+  Future<void> toggleSection(String id) async {
+    final hidden = Set<String>.from(settings.hiddenSections);
+    if (!hidden.add(id)) hidden.remove(id);
+    await updateSettings(settings.copyWith(hiddenSections: hidden));
+  }
+
+  // ---------------------------------------------------------------------------
+  // 日程
+  // ---------------------------------------------------------------------------
+
+  static int _compareEvents(CalendarEvent a, CalendarEvent b) {
+    final byDate = a.date.compareTo(b.date);
+    if (byDate != 0) return byDate;
+    return (a.minutes ?? -1).compareTo(b.minutes ?? -1);
+  }
+
+  List<CalendarEvent> eventsOn(DateTime day) {
+    final key = dateKey(day);
+    final list = events.where((e) => e.date == key).toList()..sort(_compareEvents);
+    return list;
+  }
+
+  /// 从 [from] 当天起 [days] 天内的日程（按时间升序）。
+  List<CalendarEvent> upcomingEvents(DateTime from, {int days = 30}) {
+    final start = DateTime(from.year, from.month, from.day);
+    final end = start.add(Duration(days: days));
+    final list = events.where((e) {
+      final d = parseDateKey(e.date);
+      return !d.isBefore(start) && d.isBefore(end);
+    }).toList()
+      ..sort(_compareEvents);
+    return list;
+  }
+
+  Future<void> addEvent(CalendarEvent event) async {
+    events.add(event);
+    events.sort(_compareEvents);
+    notifyListeners();
+    await _saveEvents();
+  }
+
+  Future<void> updateEvent(CalendarEvent event) async {
+    final i = events.indexWhere((e) => e.id == event.id);
+    if (i < 0) return;
+    events[i] = event;
+    events.sort(_compareEvents);
+    notifyListeners();
+    await _saveEvents();
+  }
+
+  Future<void> deleteEvent(String id) async {
+    events.removeWhere((e) => e.id == id);
+    notifyListeners();
+    await _saveEvents();
+  }
+
+  Future<void> _saveEvents() async {
+    await _storage.writeJson(Storage.kEvents, events.map((e) => e.toJson()).toList());
+  }
+
+  // ---------------------------------------------------------------------------
+  // 闹钟
+  // ---------------------------------------------------------------------------
+
+  Future<void> saveAlarm(Alarm alarm) async {
+    final i = alarms.indexWhere((a) => a.id == alarm.id);
+    if (i >= 0) {
+      alarms[i] = alarm;
+    } else {
+      alarms.add(alarm);
+    }
+    alarms.sort((a, b) => (a.hour * 60 + a.minute).compareTo(b.hour * 60 + b.minute));
+    notifyListeners();
+    await _saveAlarms();
+  }
+
+  Future<void> deleteAlarm(String id) async {
+    alarms.removeWhere((a) => a.id == id);
+    notifyListeners();
+    await _saveAlarms();
+  }
+
+  Future<void> _saveAlarms() async {
+    await _storage.writeJson(Storage.kAlarms, alarms.map((e) => e.toJson()).toList());
+  }
+
+  // ---------------------------------------------------------------------------
+  // 世界时钟
+  // ---------------------------------------------------------------------------
+
+  bool hasWorldClock(WorldClockCity city) => worldClocks.any((c) => c.id == city.id);
+
+  Future<void> addWorldClock(WorldClockCity city) async {
+    if (hasWorldClock(city)) return;
+    worldClocks.add(city);
+    notifyListeners();
+    await _saveWorldClocks();
+  }
+
+  Future<void> removeWorldClock(String id) async {
+    worldClocks.removeWhere((c) => c.id == id);
+    notifyListeners();
+    await _saveWorldClocks();
+  }
+
+  Future<void> _saveWorldClocks() async {
+    await _storage.writeJson(Storage.kWorldClocks, worldClocks.map((e) => e.toJson()).toList());
+  }
+}
+
+/// 首次启动、无法 IP 定位时的兜底城市。
+const City kDefaultCity = City(
+  id: 1816670,
+  name: '北京',
+  admin1: '北京市',
+  country: '中国',
+  latitude: 39.9075,
+  longitude: 116.39723,
+  timezone: 'Asia/Shanghai',
+);

@@ -1,0 +1,244 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:smartweathertime/app.dart';
+import 'package:smartweathertime/models/app_settings.dart';
+import 'package:smartweathertime/services/storage.dart';
+import 'package:smartweathertime/state/app_state.dart';
+import 'package:timezone/data/latest.dart' as tzdata;
+
+import 'helpers.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUpAll(() {
+    tzdata.initializeTimeZones();
+  });
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  /// 以手机尺寸（430×932 逻辑像素）启动完整应用，并等待首帧与后台刷新完成。
+  Future<AppState> pumpApp(WidgetTester tester, {FakeWeatherService? weather, AppState? reuse}) async {
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final AppState state;
+    if (reuse != null) {
+      state = reuse;
+    } else {
+      state = AppState(
+        storage: await Storage.create(),
+        weatherService: weather ?? FakeWeatherService(),
+        geoService: FakeGeoService(),
+        enableAutoRefresh: false,
+      );
+      addTearDown(state.dispose);
+      await state.init();
+    }
+    await tester.pumpWidget(SmartWeatherTimeApp(state: state));
+    // 让微任务（后台刷新、持久化写入）与入场动画走完；页面含循环动画，不能使用 pumpAndSettle。
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 600));
+    return state;
+  }
+
+  Future<void> unmount(WidgetTester tester) async {
+    // 先卸载整棵树以触发所有页面的 dispose（取消计时器），避免测试结束时报 pending timer。
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  }
+
+  Future<void> tapTab(WidgetTester tester, String label) async {
+    await tester.tap(find.text(label).last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+  }
+
+  testWidgets('首页渲染 Breezy 风格天气卡片与底部导航', (tester) async {
+    await pumpApp(tester);
+
+    // 主视觉与各分区
+    expect(find.text('北京'), findsWidgets);
+    expect(find.textContaining('最高'), findsWidgets);
+    expect(find.textContaining('分钟级降水'), findsWidgets);
+    expect(find.textContaining('24 小时预报'), findsWidgets);
+    expect(find.textContaining('7 天预报'), findsWidgets);
+    expect(find.textContaining('空气质量'), findsWidgets);
+    expect(find.textContaining('生活建议'), findsWidgets);
+    // 当前城市为示例数据中的“晴”
+    expect(find.textContaining('晴'), findsWidgets);
+    // 底部导航三个入口
+    expect(find.text('天气'), findsWidgets);
+    expect(find.text('日历'), findsWidgets);
+    expect(find.text('时钟'), findsWidgets);
+
+    await unmount(tester);
+  });
+
+  testWidgets('天气加载失败时展示错误态，点击「重新加载」后恢复', (tester) async {
+    final weather = FakeWeatherService()..failWith('网络连接失败，请检查网络后重试');
+    await pumpApp(tester, weather: weather);
+
+    expect(find.text('天气加载失败'), findsOneWidget);
+    expect(find.text('重新加载'), findsOneWidget);
+
+    weather.failWith(null);
+    await tester.tap(find.text('重新加载'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 600));
+
+    expect(find.text('天气加载失败'), findsNothing);
+    expect(find.textContaining('24 小时预报'), findsWidgets);
+
+    await unmount(tester);
+  });
+
+  testWidgets('切换深色主题后整棵树变为暗色', (tester) async {
+    final state = await pumpApp(tester);
+    Brightness brightness() {
+      final ctx = tester.element(find.byType(Scaffold).first);
+      return Theme.of(ctx).brightness;
+    }
+
+    // 默认跟随系统（测试环境为浅色）
+    expect(brightness(), Brightness.light);
+    await state.updateSettings(state.settings.copyWith(themeMode: AppThemeMode.dark));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(brightness(), Brightness.dark);
+
+    await state.updateSettings(state.settings.copyWith(themeMode: AppThemeMode.light));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(brightness(), Brightness.light);
+
+    await unmount(tester);
+  });
+
+  testWidgets('日历：显示当前月份、通过弹层添加日程并出现在当日列表中', (tester) async {
+    final state = await pumpApp(tester);
+    await tapTab(tester, '日历');
+
+    final now = DateTime.now();
+    expect(find.textContaining('${now.year}年${now.month}月'), findsWidgets);
+    expect(find.text('添加日程'), findsWidgets);
+    expect(find.textContaining('宜'), findsWidgets);
+
+    // 打开添加日程弹层
+    await tester.tap(find.text('添加日程').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('保存日程'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).first, '项目周会');
+    await tester.pump();
+    final save = find.text('保存日程');
+    await tester.ensureVisible(save);
+    await tester.pump();
+    await tester.tap(save);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+
+    // 弹层关闭、日程写入状态并展示在当日日程与“本月日程”中
+    expect(find.text('保存日程'), findsNothing);
+    expect(state.events.length, 1);
+    expect(state.events.single.title, '项目周会');
+    expect(state.events.single.date, '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}');
+    expect(find.text('项目周会'), findsWidgets);
+
+    await unmount(tester);
+  });
+
+  testWidgets('时钟：四个胶囊标签切换，秒表可开始/暂停/重置', (tester) async {
+    await pumpApp(tester);
+    await tapTab(tester, '时钟');
+
+    // PillTabs 四个标签
+    for (final label in ['世界时钟', '秒表', '计时器', '闹钟']) {
+      expect(find.text(label), findsWidgets);
+    }
+    // 世界时钟默认预置东京 / 伦敦 / 纽约
+    expect(find.text('东京'), findsOneWidget);
+    expect(find.text('伦敦'), findsOneWidget);
+    expect(find.text('纽约'), findsOneWidget);
+    expect(find.text('添加城市'), findsWidgets);
+
+    // 秒表
+    await tester.tap(find.text('秒表').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('开始'), findsOneWidget);
+    expect(find.textContaining('点击下方按钮开始计时'), findsOneWidget);
+
+    await tester.tap(find.text('开始'));
+    await tester.pump();
+    // 让秒表计时器空转约 1.2 秒；这里只验证状态切换与按钮文案。
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('暂停'), findsOneWidget);
+    expect(find.text('计时中'), findsOneWidget);
+
+    await tester.tap(find.text('暂停'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('继续'), findsOneWidget);
+    expect(find.text('已暂停'), findsOneWidget);
+
+    // 「重置」是圆形图标按钮 + 下方文字标签，文字不在点击区内，点图标。
+    await tester.tap(find.byIcon(Icons.restart_alt_rounded));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('开始'), findsOneWidget);
+
+    // 计时器
+    await tester.tap(find.text('计时器').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('开始计时'), findsOneWidget);
+    expect(find.textContaining('选择时长后开始计时'), findsWidgets);
+
+    // 闹钟
+    await tester.tap(find.text('闹钟').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('还没有闹钟'), findsOneWidget);
+    expect(find.text('添加闹钟'), findsWidgets);
+
+    await unmount(tester);
+  });
+
+  testWidgets('闹钟：在弹层中新建工作日闹钟并保存到列表', (tester) async {
+    final state = await pumpApp(tester);
+    await tapTab(tester, '时钟');
+    await tester.tap(find.text('闹钟').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    await tester.tap(find.text('添加闹钟').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('保存闹钟'), findsOneWidget);
+
+    // 选择“工作日”重复
+    await tester.tap(find.text('工作日'));
+    await tester.pump();
+    final save = find.text('保存闹钟');
+    await tester.ensureVisible(save);
+    await tester.pump();
+    await tester.tap(save);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+
+    expect(state.alarms.length, 1);
+    expect(state.alarms.single.repeatDays, {1, 2, 3, 4, 5});
+    expect(find.text('还没有闹钟'), findsNothing);
+
+    await unmount(tester);
+  });
+}

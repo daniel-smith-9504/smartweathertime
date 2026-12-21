@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/app_settings.dart';
+import '../../services/native_bridge.dart';
 import '../../state/app_scope.dart';
 import '../../widgets/common.dart';
+import 'background_guide_page.dart';
 
 /// 设置页：主题、单位制、天气主页卡片显隐、数据说明。
 class SettingsPage extends StatelessWidget {
@@ -151,6 +153,13 @@ class SettingsPage extends StatelessWidget {
           ),
           const SizedBox(height: 20),
 
+          // ---------------- 后台运行与通知（仅 Android 原生能力） ----------------
+          if (NativeBridge.supported) ...[
+            const _GroupTitle(title: '后台运行与通知', subtitle: '系统闹钟、天气常驻通知、桌面小组件与自启动保护'),
+            const _BackgroundSection(),
+            const SizedBox(height: 20),
+          ],
+
           // ---------------- 数据与隐私 ----------------
           const _GroupTitle(title: '数据与隐私'),
           BreezyCard(
@@ -196,7 +205,7 @@ class SettingsPage extends StatelessWidget {
                       Text('晴时 SmartWeatherTime', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: scheme.onSurface)),
                       const SizedBox(height: 3),
                       Text(
-                        '版本 1.0.0 · 天气、日历、时钟三合一',
+                        '版本 1.1.0 · 天气、日历、时钟三合一',
                         style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
                       ),
                       const SizedBox(height: 2),
@@ -256,6 +265,295 @@ class SettingsPage extends StatelessWidget {
       default:
         return Icons.widgets_outlined;
     }
+  }
+}
+
+/// 后台运行与通知设置区：常驻服务开关 + 各系统权限 / 小组件状态与一键跳转。
+class _BackgroundSection extends StatefulWidget {
+  const _BackgroundSection();
+
+  @override
+  State<_BackgroundSection> createState() => _BackgroundSectionState();
+}
+
+class _BackgroundSectionState extends State<_BackgroundSection> with WidgetsBindingObserver {
+  NativeStatus? _status;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refresh();
+  }
+
+  Future<void> _refresh() async {
+    final s = await NativeBridge.getStatus();
+    if (mounted && s != null) setState(() => _status = s);
+  }
+
+  Future<void> _run(Future<void> Function() action) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await action();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    await _refresh();
+  }
+
+  void _snack(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final status = _status;
+    final sdk = status?.sdkInt ?? 0;
+    final fullScreenOk = sdk < 34 || (status?.canUseFullScreenIntent ?? true);
+
+    return Column(
+      children: [
+        BreezyCard(
+          padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+          child: Row(
+            children: [
+              SoftIcon(icon: Icons.notifications_active_rounded, size: 40, color: scheme.primary),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('天气常驻通知', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: scheme.onSurface)),
+                    const SizedBox(height: 2),
+                    Text(
+                      '通知栏常驻显示当前城市天气，并保持后台每约 30 分钟自动刷新与小组件更新。',
+                      style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant, height: 1.4),
+                    ),
+                  ],
+                ),
+              ),
+              Switch(
+                value: app.settings.backgroundService,
+                onChanged: (v) => app.updateSettings(app.settings.copyWith(backgroundService: v)),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        BreezyCard(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+          child: Column(
+            children: [
+              _StatusTile(
+                icon: Icons.notifications_outlined,
+                title: '通知权限',
+                ok: status?.notificationsEnabled,
+                okText: '已允许',
+                badText: '未允许，常驻通知与响铃提醒无法展示',
+                actionLabel: '去开启',
+                onAction: _busy
+                    ? null
+                    : () => _run(() async {
+                          if (status?.notificationsEnabled == true) {
+                            await NativeBridge.openNotificationSettings();
+                          } else {
+                            final granted = await NativeBridge.requestNotificationPermission();
+                            if (!granted) await NativeBridge.openNotificationSettings();
+                          }
+                        }),
+              ),
+              Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.45)),
+              _StatusTile(
+                icon: Icons.battery_saver_outlined,
+                title: '电池优化',
+                ok: status?.ignoringBatteryOptimizations,
+                okText: '已忽略，不受省电优化限制',
+                badText: '仍受省电优化限制，息屏后可能被限制后台',
+                actionLabel: '去设置',
+                onAction: _busy
+                    ? null
+                    : () => _run(() async {
+                          await NativeBridge.requestIgnoreBatteryOptimizations();
+                          _snack('请在弹出的系统窗口中选择「允许」');
+                        }),
+              ),
+              Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.45)),
+              _StatusTile(
+                icon: Icons.alarm_on_rounded,
+                title: '系统闹钟与全屏提醒',
+                ok: status == null ? null : fullScreenOk,
+                okText: sdk >= 34 ? '全屏提醒已允许，锁屏也会弹出响铃界面' : '系统闹钟已就绪（setAlarmClock）',
+                badText: '全屏提醒未允许，锁屏时可能只显示通知',
+                actionLabel: '去设置',
+                onAction: _busy
+                    ? null
+                    : () => _run(() async {
+                          if (sdk >= 34) {
+                            await NativeBridge.openFullScreenIntentSettings();
+                          } else {
+                            await NativeBridge.openExactAlarmSettings();
+                          }
+                        }),
+              ),
+              Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.45)),
+              _StatusTile(
+                icon: Icons.rocket_launch_outlined,
+                title: '自启动 / 后台运行',
+                ok: null,
+                okText: '',
+                badText: '',
+                neutralText: status == null ? '点击前往系统设置' : '${status.vendorName} · 需手动确认',
+                actionLabel: '去设置',
+                onAction: _busy
+                    ? null
+                    : () => _run(() async {
+                          final opened = await NativeBridge.openAutoStartSettings();
+                          if (!opened) _snack('已打开应用详情页：请手动找到「自启动 / 后台运行」并允许晴时');
+                        }),
+              ),
+              Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.45)),
+              _StatusTile(
+                icon: Icons.widgets_outlined,
+                title: '桌面小组件',
+                ok: null,
+                okText: '',
+                badText: '',
+                neutralText: status?.widgetPinSupported == true ? '4×2 天气小组件，可一键添加到桌面' : '长按桌面空白处 → 小组件 → 晴时',
+                actionLabel: '添加',
+                onAction: _busy
+                    ? null
+                    : () => _run(() async {
+                          final ok = await NativeBridge.requestPinWidget();
+                          if (!mounted) return;
+                          _snack(ok ? '已发送添加小组件请求，请在桌面确认' : '当前桌面不支持一键添加：请长按桌面空白处 → 小组件 → 晴时');
+                        }),
+              ),
+              Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.45)),
+              _StatusTile(
+                icon: Icons.sync_rounded,
+                title: '常驻服务状态',
+                ok: status?.serviceRunning,
+                okText: '运行中',
+                badText: app.settings.backgroundService ? '尚未启动' : '已关闭（常驻通知开关已关）',
+                actionLabel: '立即刷新',
+                onAction: _busy
+                    ? null
+                    : () => _run(() async {
+                          await NativeBridge.refreshWeather();
+                          _snack('已请求刷新天气，通知与小组件稍后更新');
+                        }),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        BreezyCard(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          child: ListTile(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            leading: SoftIcon(icon: Icons.shield_moon_rounded, size: 38, color: scheme.primary),
+            title: Text("后台运行保护指南（Don't kill my app）", style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: scheme.onSurface)),
+            subtitle: Text('按机型一步步允许自启动、后台运行与电池白名单', style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant, height: 1.4)),
+            trailing: Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant),
+            onTap: () async {
+              await openBackgroundGuide(context);
+              _refresh();
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _StatusTile extends StatelessWidget {
+  const _StatusTile({
+    required this.icon,
+    required this.title,
+    required this.ok,
+    required this.okText,
+    required this.badText,
+    required this.actionLabel,
+    this.neutralText,
+    this.onAction,
+  });
+
+  final IconData icon;
+  final String title;
+  final bool? ok;
+  final String okText;
+  final String badText;
+  final String? neutralText;
+  final String actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
+    final okColor = dark ? const Color(0xFF5AD59A) : const Color(0xFF1E9E63);
+    final badColor = dark ? const Color(0xFFFF9A8A) : const Color(0xFFD2453B);
+    final text = ok == null ? (neutralText ?? '') : (ok! ? okText : badText);
+    final color = ok == null ? scheme.onSurfaceVariant : (ok! ? okColor : badColor);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 9),
+      child: Row(
+        children: [
+          Icon(icon, size: 20, color: scheme.primary),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: scheme.onSurface)),
+                if (text.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (ok != null) ...[
+                        Padding(
+                          padding: const EdgeInsets.only(top: 1.5),
+                          child: Icon(ok! ? Icons.check_circle_rounded : Icons.error_outline_rounded, size: 12, color: color),
+                        ),
+                        const SizedBox(width: 4),
+                      ],
+                      Expanded(child: Text(text, style: TextStyle(fontSize: 11.5, color: color, height: 1.35))),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+          TextButton(
+            onPressed: onAction,
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: const Size(0, 32),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: Text(actionLabel, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
+          ),
+        ],
+      ),
+    );
   }
 }
 

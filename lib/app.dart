@@ -16,7 +16,7 @@ class SmartWeatherTimeApp extends StatefulWidget {
   State<SmartWeatherTimeApp> createState() => _SmartWeatherTimeAppState();
 }
 
-class _SmartWeatherTimeAppState extends State<SmartWeatherTimeApp> {
+class _SmartWeatherTimeAppState extends State<SmartWeatherTimeApp> with WidgetsBindingObserver {
   /// 宽屏（Web / 桌面）下应用的最大内容宽度，呈现手机般的单列布局。
   static const double _frameMaxWidth = 520;
 
@@ -24,12 +24,22 @@ class _SmartWeatherTimeAppState extends State<SmartWeatherTimeApp> {
   void initState() {
     super.initState();
     widget.state.addListener(_onStateChanged);
+    WidgetsBinding.instance.addObserver(this);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.state.removeListener(_onStateChanged);
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // 回到前台时合并原生响铃界面的「停止 / 稍后提醒」结果，并重新同步闹钟与天气。
+    if (state == AppLifecycleState.resumed) {
+      widget.state.syncWithNativeOnResume();
+    }
   }
 
   void _onStateChanged() {

@@ -30,6 +30,9 @@ class NativeBridge {
       return null;
     } on PlatformException {
       return null;
+    } catch (_) {
+      // 原生返回类型与预期不符（如测试替身）时同样安全回退。
+      return null;
     }
   }
 
@@ -55,6 +58,9 @@ class NativeBridge {
 
   static Future<void> openFullScreenIntentSettings() => _call('openFullScreenIntentSettings');
 
+  /// 打开「显示在其他应用上层 / 后台弹出界面」授权页：允许后闹钟、计时器、日程提醒在后台也能直接弹出全屏界面。
+  static Future<void> openOverlaySettings() => _call('openOverlaySettings');
+
   /// 打开厂商「自启动 / 后台运行」管理页；返回 `false` 表示系统没有对应入口、已退回应用详情页。
   static Future<bool> openAutoStartSettings() async {
     return (await _call<bool>('openAutoStartSettings')) ?? false;
@@ -72,6 +78,38 @@ class NativeBridge {
 
   /// 把全部闹钟（JSON 数组）同步给原生系统闹钟调度。
   static Future<void> syncAlarms(String alarmsJson) => _call('syncAlarms', {'alarms': alarmsJson});
+
+  /// 把带提醒的日程（JSON 数组，含 triggerAt 毫秒时间戳）同步给原生调度：到点直接弹出全屏提醒。
+  static Future<void> syncEventReminders(String eventsJson) => _call('syncEventReminders', {'events': eventsJson});
+
+  /// 登记 / 更新计时器结束提醒（endAtMs 为结束时刻的毫秒时间戳）。
+  static Future<void> scheduleTimer({
+    required String id,
+    required int endAtMs,
+    required int totalSeconds,
+    String label = '',
+  }) =>
+      _call('scheduleTimer', {
+        'id': id,
+        'endAt': endAtMs,
+        'totalSeconds': totalSeconds,
+        'label': label,
+      });
+
+  /// 取消计时器结束提醒（暂停 / 取消 / 归零后调用）。
+  static Future<void> cancelTimer() => _call('cancelTimer');
+
+  /// 读取原生侧仍在计时的计时器快照（JSON 字符串）；没有则返回 null。
+  static Future<String?> getTimer() async {
+    if (!supported) return null;
+    try {
+      final raw = await _channel.invokeMethod<Object?>('getTimer');
+      return raw is String ? raw : null;
+    } catch (_) {
+      // 原生未注册或测试环境返回非字符串时安全回退为「无计时器快照」。
+      return null;
+    }
+  }
 
   /// 把当前城市天气载荷（JSON）同步给原生常驻通知与桌面小组件。
   static Future<void> setWeather(String weatherJson) => _call('setWeather', {'weather': weatherJson});
@@ -110,6 +148,7 @@ class NativeStatus {
     this.notificationsEnabled = false,
     this.exactAlarmAllowed = true,
     this.canUseFullScreenIntent = true,
+    this.overlayAllowed = false,
     this.ignoringBatteryOptimizations = false,
     this.serviceRunning = false,
     this.serviceEnabled = false,
@@ -125,6 +164,9 @@ class NativeStatus {
   final bool notificationsEnabled;
   final bool exactAlarmAllowed;
   final bool canUseFullScreenIntent;
+
+  /// 是否已允许「显示在其他应用上层 / 后台弹出界面」（悬浮窗权限）。
+  final bool overlayAllowed;
   final bool ignoringBatteryOptimizations;
   final bool serviceRunning;
   final bool serviceEnabled;
@@ -142,6 +184,7 @@ class NativeStatus {
       notificationsEnabled: b('notificationsEnabled'),
       exactAlarmAllowed: b('exactAlarmAllowed', def: true),
       canUseFullScreenIntent: b('canUseFullScreenIntent', def: true),
+      overlayAllowed: b('overlayAllowed'),
       ignoringBatteryOptimizations: b('ignoringBatteryOptimizations'),
       serviceRunning: b('serviceRunning'),
       serviceEnabled: b('serviceEnabled'),

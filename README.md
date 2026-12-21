@@ -4,7 +4,11 @@
 
 在 Android 上（v1.1.0 新增），晴时进一步接入了系统级后台能力：**锁屏 / 后台也能响的系统闹钟**、参考 Breezy Weather 的**天气常驻通知**与 **4×2 桌面小组件**，并内置一套类似 [Don't kill my app!](https://dontkillmyapp.com) 的**后台运行保护引导页**，帮助用户在小米、华为、OPPO、vivo、三星等厂商系统里给应用放行。
 
-**v1.2.0 新增：数据源可自选。** 天气接口可在 **Open-Meteo / wttr.in / MET Norway** 三款免费、无需 API Key 的公开接口之间切换；IP 定位服务可在 **ipwho.is / ip.sb / GeoJS / ipinfo.io / ipapi.is** 五款服务之间切换，全部在应用内「设置 → 天气数据源」完成。
+**v1.2.0：数据源可自选。** 天气接口可在 **Open-Meteo / wttr.in / MET Norway** 三款免费、无需 API Key 的公开接口之间切换；IP 定位服务可在 **ipwho.is / ip.sb / GeoJS / ipinfo.io / ipapi.is** 五款服务之间切换，全部在应用内「设置 → 天气数据源」完成。
+
+**v1.3.0：定位更准、中文城市更好搜。** 「使用我的位置」默认优先调用系统 GPS / 网络定位（精确到区县），再用 BigDataCloud 逆地理编码转成中文地名（如山西 → 临汾 → 霍州）；中文搜索无结果时自动转拼音重试（搜「霍州」也能命中），仍可一键切回 IP 定位。
+
+**v1.4.0：到点直接全屏弹出。** 闹钟、计时器、日程提醒统一交给系统 `AlarmManager` 调度：即使应用在后台或已划掉，到点也会**直接弹出全屏界面并响铃**，不再只是发一条通知等用户点开；新增「到点提醒」（准时 / 提前 5 / 15 / 30 分钟 / 提前 1 小时 / 不提醒）与「后台弹出界面（显示在其他应用上层）」放行引导。
 
 应用基于 **Flutter 3.50（Dart 3.14）** 开发，一套代码同时面向 Android、iOS、Web 与桌面端（原生后台能力仅 Android 生效，其他平台自动降级为纯 Flutter 实现）。
 
@@ -25,6 +29,8 @@
 - **多城市管理**：搜索防抖 + 热门城市快捷添加；支持定位当前城市、删除、长按拖拽排序。
 - **可定制设置**：主题（跟随系统 / 浅色 / 深色）、温度（°C / °F）、风速（km/h、m/s、mph）、气压（hPa、mmHg、inHg）、时间格式（24 / 12 小时）、主页 7 个卡片的显示开关。
 - **可自选数据源（v1.2.0）**：天气接口可选 Open-Meteo（默认，含空气质量与分钟级降水）、wttr.in（轻量，3 天预报）、MET Norway（逐小时、约 7 天预报）；切换后立即用新接口重新拉取全部城市，主页顶部与底部的数据来源标注同步更新，不支持的卡片（空气质量、分钟级降水、日出日落）自动隐藏或显示占位。IP 定位服务可选 ipwho.is（默认，返回中文城市名）、ip.sb、GeoJS、ipinfo.io、ipapi.is，只请求所选服务、失败直接提示，不会偷偷回退到其他接口。
+- **精确到区县的定位（v1.3.0）**：默认开启「优先使用系统定位」，通过系统定位（GPS / 网络）拿到经纬度后交给 BigDataCloud 免费逆地理编码，输出中文省 / 市 / 县级地名（县级市、县、旗优先显示，如「霍州」；直辖市等无县级单位的显示为「北京」）。关闭开关则退回所选 IP 定位服务。
+- **中文城市搜索（v1.3.0）**：Open-Meteo 地理编码对部分中文县级市无结果，此时自动用拼音重试（「霍州」→ `huozhou`），命中后仍以中文名展示，并保留省 / 市 / 国家信息。
 
 ### 📅 日历
 
@@ -41,14 +47,16 @@
 - **计时器**：1 / 3 / 5 / 10 / 15 / 25 / 45 分钟与 1 小时预设，自定义 ±1 分钟，圆环进度，暂停 / 继续 / 加 1 分钟 / 取消。
 - **闹钟**：仅一次、工作日、每天、周末或自选星期；时间选择对话框、备注标签、开关；支持稍后提醒（5 分钟）。
 - **Android 系统闹钟（v1.1.0）**：闹钟交给系统 `AlarmManager`（`setAlarmClock`）调度，锁屏、退到后台、划掉界面后都会准时响铃；响铃时点亮屏幕并弹出全屏闹钟界面（Android 14+ 需允许全屏通知），播放系统闹钟铃声与震动，支持「稍后提醒 5 分钟 / 停止」。
+- **计时器后台到点全屏弹出（v1.4.0）**：开始计时即把结束时刻登记到原生 `AlarmManager`，退出应用或划掉界面后仍准时触发；到点直接弹出全屏「⏳ 晴时计时器」并响铃，支持「稍后提醒 5 分钟 / 停止」；重新打开应用会从原生快照恢复仍在运行的计时器。
+- **日程提醒到点全屏弹出（v1.4.0）**：新建 / 编辑日程可选「到点提醒」（准时、提前 5 / 15 / 30 分钟、提前 1 小时或不提醒，新日程默认准时），应用将所有未来提醒批量同步到原生调度；到点直接弹出全屏「📅 晴时日程提醒」卡片（显示标题、时间、备注与提醒时机）并响铃，可稍后 5 分钟再提醒；全天事件不提醒。
 
 ### 🔔 Android 原生后台能力（v1.1.0 新增，参考 Breezy Weather）
 
 - **天气常驻通知**：前台服务维持一条低打扰的常驻通知，实时显示当前城市、温度、天气现象、高低温、空气质量与更新时间，带「刷新」按钮；约每 30 分钟（服务内每 10 分钟检查，数据超过 25 分钟视为过期）自动向 Open-Meteo 拉取最新数据，通知底部会标注当前数据来源。可在「设置 → 后台运行与通知 → 天气常驻通知」随时关闭。若在应用内选择了 wttr.in 或 MET Norway，通知与小组件仍会同步应用内刷新后的数据，但后台定时自动刷新目前仅支持 Open-Meteo。
 - **桌面小组件（4×2）**：Breezy 风格的蓝天下拉渐变小卡片，展示城市、当前温度、天气图标与文案、高低温、空气质量与更新时间，点击打开应用，点击右上角可立即刷新；支持在「设置 → 后台运行与通知 → 桌面小组件」一键请求固定到桌面（不支持的桌面会提示长按桌面手动添加）。
-- **后台运行保护引导页（Don't kill my app）**：按「允许通知 → 忽略电池优化 → 允许自启动与后台运行 → 允许全屏闹钟提醒 → 最近任务界面加锁」五步给出可操作清单，实时检测每一项的授权状态；根据机型自动匹配小米 / 红米（MIUI · HyperOS）、华为 / 荣耀、OPPO / 一加 / realme、vivo / iQOO、三星、魅族、原生 Android 的厂商设置路径，并可一键跳转到系统对应页或 dontkillmyapp.com 对应厂商说明页。
+- **后台运行保护引导页（Don't kill my app）**：按「允许通知 → 忽略电池优化 → 允许全屏闹钟提醒 → 允许自启动与后台运行 → 允许后台弹出界面（显示在其他应用上层） → 最近任务界面加锁」六步给出可操作清单，实时检测每一项的授权状态；其中「允许后台弹出界面」对应 Android 的「显示在其他应用上层」特殊权限（`SYSTEM_ALERT_WINDOW`），授权后应用在后台也能直接拉起全屏提醒界面（亮屏时无需用户再点通知）；根据机型自动匹配小米 / 红米（MIUI · HyperOS）、华为 / 荣耀、OPPO / 一加 / realme、vivo / iQOO、三星、魅族、原生 Android 的厂商设置路径，并可一键跳转到系统对应页或 dontkillmyapp.com 对应厂商说明页。
 - **开机自恢复**：开机、时间 / 时区变更、应用更新或精确闹钟权限变化后自动重新调度闹钟并恢复常驻服务。
-- **设置页状态面板**：「设置 → 后台运行与通知」集中展示通知权限、电池优化、系统闹钟与全屏提醒、自启动 / 后台运行、桌面小组件、常驻服务六项状态，并提供天气常驻通知总开关。
+- **设置页状态面板**：「设置 → 后台运行与通知」集中展示通知权限、电池优化、系统闹钟与全屏提醒、后台弹出界面、自启动 / 后台运行、桌面小组件、常驻服务七项状态，并提供天气常驻通知总开关。
 
 ### 🎨 设计
 
@@ -137,7 +145,7 @@ flutter build apk --release
 flutter build ios --release
 ```
 
-APK 产物位于 `build/app/outputs/flutter-apk/app-release.apk`。v1.2.0 的构建产物同时放在仓库的 [`release/晴时-v1.2.0.apk`](release/)，可直接下载安装（见下方「安装 APK」）；旧版 `release/晴时-v1.1.0.apk` 仍保留。
+APK 产物位于 `build/app/outputs/flutter-apk/app-release.apk`。v1.4.0 的构建产物同时放在仓库的 [`release/晴时-v1.4.0.apk`](release/)，可直接下载安装（见下方「安装 APK」）；旧版 `release/晴时-v1.2.0.apk`、`release/晴时-v1.1.0.apk` 仍保留。
 
 Web 构建产物位于 `build/web/`，可直接用任意静态服务器托管：
 
@@ -150,7 +158,7 @@ python3 -m http.server 8765 --directory build/web
 
 ```bash
 flutter analyze   # 0 issues
-flutter test      # 133 个单元测试与组件测试
+flutter test      # 145 个单元测试与组件测试
 ```
 
 ---
@@ -161,9 +169,10 @@ flutter test      # 133 个单元测试与组件测试
 
 ### 安装 APK
 
-1. 取到 `release/晴时-v1.2.0.apk`（或自行构建的 `build/app/outputs/flutter-apk/app-release.apk`）传到 Android 手机（Android 7.0 / API 24 及以上）。
+1. 取到 `release/晴时-v1.4.0.apk`（或自行构建的 `build/app/outputs/flutter-apk/app-release.apk`）传到 Android 手机（Android 7.0 / API 24 及以上）。
 2. 点击安装；首次安装需在系统弹窗里允许「安装未知来源应用」。
 3. 首次启动会请求**通知权限**，请选择允许；随后在「设置 → 后台运行与通知」或闹钟页顶部的提示条进入**后台运行保护**引导页，按清单逐项放行。
+4. **想让闹钟 / 计时器 / 日程提醒到点直接全屏弹出**：请务必在引导页第 5 步点「后台弹出界面设置」，在系统列表里允许晴时「显示在其他应用上层」（部分厂商叫「后台弹出界面」「悬浮窗」）；并到系统电池设置里允许自启动、关闭省电限制。定位方面首次点「使用我的位置」时请允许定位权限。
 
 > 当前 APK 使用 Flutter 模板默认的 **debug 签名**（便于直接安装体验），上架应用商店前请替换为自己的 release 签名。
 
@@ -172,23 +181,29 @@ flutter test      # 133 个单元测试与组件测试
 | 能力 | 实现 | 位置 |
 | --- | --- | --- |
 | 后台 / 锁屏闹钟 | `AlarmManager.setAlarmClock()` 精确定时并显示系统闹钟图标；`AlarmReceiver` 触发 → `AlarmRingActivity` 全屏响铃（点亮屏幕、系统闹钟铃声循环、震动），同时发高优先级全屏通知兜底 | `AlarmScheduler.kt`、`AlarmReceiver.kt`、`AlarmRing.kt`、`AlarmRingActivity.kt` |
+| 计时器后台提醒（v1.4.0） | `ReminderScheduler.scheduleTimer()` 用 `setAlarmClock()` 登记结束时刻；`ReminderReceiver` 到点调 `AlarmRing.show(kind=timer)` 直接拉起全屏界面；`NativeStore` 持久化快照供重新打开时恢复 | `ReminderScheduler.kt`、`ReminderReceiver.kt`、`NativeStore.kt` |
+| 日程提醒后台弹出（v1.4.0） | `NativeBridge.syncEventReminders()` 接收 Dart 侧全部未来提醒；`ReminderScheduler` 批量登记 / 取消；到点 `AlarmRing.show(kind=event)` 全屏展示标题、时间与备注，可稍后 5 分钟；开机自动 restore | `ReminderScheduler.kt`、`ReminderReceiver.kt`、`AlarmRing.kt` |
+| 后台直启全屏界面（v1.4.0） | `AlarmRing.launchDirect()`：Android 14+ 用 `ActivityOptions.setPendingIntentBackgroundActivityStartMode(ALLOWED)`，配合 `SYSTEM_ALERT_WINDOW`「显示在其他应用上层」权限与高优先级全屏通知，在亮屏 / 锁屏时直接弹出提醒界面 | `AlarmRing.kt`、`AlarmRingActivity.kt` |
 | 稍后提醒 / 停止 | 响铃界面的操作写入 `NativeStore` 待办队列并立即重排下一次闹钟；应用回到前台时 `AppState.syncWithNativeOnResume()` 合并回 Dart 状态并持久化 | `AlarmRingActivity.kt`、`NativeStore.kt`、`lib/state/app_state.dart` |
 | 天气常驻通知 | 前台服务（`foregroundServiceType="specialUse"`）持有低打扰常驻通知，每 10 分钟检查一次、数据超过 25 分钟用 Open-Meteo 刷新并更新通知；通知文案读取应用同步的 `api` / `sourceLabel`，选择其他数据源时不覆盖应用内数据 | `WeatherKeepAliveService.kt`、`WeatherNative.kt`、`WeatherUi.kt` |
 | 桌面小组件 4×2 | `AppWidgetProvider` + `RemoteViews`，30 分钟系统心跳 + 过期自动拉取；点击卡片打开应用、点击刷新图标立即更新 | `WeatherWidgetProvider.kt`、`ActionReceiver.kt`、`res/layout/widget_weather.xml` |
-| Don't kill my app 引导 | 引导页五步清单 + 厂商自带管理页的 Intent 跳转 + dontkillmyapp.com 说明页 | `lib/screens/weather/background_guide_page.dart`、`NativeBridge.kt` |
+| Don't kill my app 引导 | 引导页六步清单（新增「允许后台弹出界面」）+ 厂商自带管理页的 Intent 跳转 + dontkillmyapp.com 说明页 | `lib/screens/weather/background_guide_page.dart`、`NativeBridge.kt` |
 | 开机自恢复 | 监听 `BOOT_COMPLETED`、`TIME_SET`、`TIMEZONE_CHANGED`、`MY_PACKAGE_REPLACED`、`SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED` 重新排程 | `BootReceiver.kt` |
-| Dart ↔ 原生桥接 | `MethodChannel("com.smartweathertime/native")`：状态查询、权限/设置页跳转、闹钟同步、天气载荷同步、常驻服务开关、待办操作消费 | `lib/services/native_bridge.dart`、`NativeBridge.kt` |
+| Dart ↔ 原生桥接 | `MethodChannel("com.smartweathertime/native")`：状态查询、权限/设置页跳转（含 `openOverlaySettings`）、闹钟同步、天气载荷同步、常驻服务开关、待办操作消费、计时器调度 / 取消 / 快照（`scheduleTimer` / `cancelTimer` / `getTimer`）、日程提醒同步（`syncEventReminders`） | `lib/services/native_bridge.dart`、`NativeBridge.kt` |
+| 精确定位与中文搜索（v1.3.0） | `geolocator` 取系统定位 → BigDataCloud 免 Key 逆地理编码中文化；城市搜索失败时 `lpinyin` 转拼音重试 | `lib/services/geo_service.dart` |
 
 ### 申请的权限（`android/app/src/main/AndroidManifest.xml`）
 
 | 权限 | 用途 |
 | --- | --- |
 | `INTERNET` | 获取天气与空气质量 |
-| `POST_NOTIFICATIONS` | Android 13+ 通知权限：闹钟响铃通知、天气常驻通知 |
+| `POST_NOTIFICATIONS` | Android 13+ 通知权限：闹钟 / 计时器 / 日程提醒响铃通知、天气常驻通知 |
 | `FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_SPECIAL_USE` | 天气常驻前台服务（子类型说明：weather persistent notification and home screen widget updates） |
 | `RECEIVE_BOOT_COMPLETED` | 开机后恢复闹钟与常驻服务 |
 | `WAKE_LOCK`、`VIBRATE` | 闹钟响铃时唤醒设备与震动 |
-| `USE_FULL_SCREEN_INTENT` | 锁屏全屏闹钟界面 |
+| `USE_FULL_SCREEN_INTENT` | 锁屏全屏提醒界面（闹钟 / 计时器 / 日程提醒） |
+| `SYSTEM_ALERT_WINDOW`（v1.4.0） | 「显示在其他应用上层 / 后台弹出界面」：授权后后台到点可直接拉起全屏提醒界面 |
+| `ACCESS_COARSE_LOCATION`、`ACCESS_FINE_LOCATION`（v1.3.0） | 「优先使用系统定位」时获取区县级精确位置；用户可拒绝并改用 IP 定位 |
 | `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | 引导用户将晴时加入电池优化白名单 |
 
 > 说明：`SCHEDULE_EXACT_ALARM` 属于特殊权限，普通应用无法直接申请；本应用使用 `setAlarmClock()`（闹钟类应用场景，系统默认允许且会显示闹钟图标），若个别 ROM 仍限制精确闹钟，引导页会给出跳转入口并自动回退为 `setExactAndAllowWhileIdle()` / 普通定时。
@@ -230,8 +245,8 @@ lib/
 │   └── world_clock_city.dart # 预置全球城市表
 ├── services/
 │   ├── weather_service.dart  # 多数据源天气服务：Open-Meteo（预报+空气质量）/ wttr.in / MET Norway，统一为 WeatherData 并归一错误文案
-│   ├── geo_service.dart      # 城市搜索（Open-Meteo 地理编码）与可切换的 IP 定位（5 家服务，只请求所选服务、不回退）
-│   ├── native_bridge.dart    # Android 原生能力桥接（MethodChannel：闹钟、常驻通知、小组件、权限与厂商设置）
+│   ├── geo_service.dart      # 城市搜索（Open-Meteo 地理编码 + 拼音兜底）与定位（系统定位 + BigDataCloud 逆地理优先，可切回 5 家 IP 服务）
+│   ├── native_bridge.dart    # Android 原生能力桥接（MethodChannel：闹钟、计时器、日程提醒、常驻通知、小组件、权限与厂商设置）
 │   └── storage.dart          # SharedPreferences 持久化封装（JSON 读写容错）
 ├── state/
 │   ├── app_state.dart        # ChangeNotifier：城市/天气缓存/设置/日程/闹钟/世界时钟
@@ -257,7 +272,9 @@ android/app/src/main/
 │   ├── AlarmScheduler.kt     # AlarmManager.setAlarmClock 调度与取消
 │   ├── AlarmReceiver.kt      # 闹钟触发：计算下次响铃、标记仅一次闹钟、拉起响铃
 │   ├── AlarmRing.kt          # 高优先级全屏通知 + 拉起响铃界面
-│   ├── AlarmRingActivity.kt  # 锁屏/后台全屏响铃界面（铃声循环、震动、稍后提醒/停止）
+│   ├── AlarmRingActivity.kt  # 锁屏/后台全屏提醒界面（闹钟 / 计时器 / 日程提醒，铃声循环、震动、稍后提醒/停止）
+│   ├── ReminderScheduler.kt  # 计时器与日程提醒原生调度（v1.4.0）
+│   ├── ReminderReceiver.kt   # 计时器 / 日程提醒到点接收器 → 直接全屏弹出（v1.4.0）
 │   ├── WeatherNative.kt      # 原生侧 Open-Meteo 刷新（预报 + US AQI）
 │   ├── WeatherUi.kt          # 通知渠道、常驻通知、桌面小组件 RemoteViews
 │   ├── WeatherKeepAliveService.kt # 天气常驻前台服务（10 分钟心跳，25 分钟过期刷新）
@@ -285,7 +302,8 @@ test/
 ### 状态与数据流
 
 - 单一 `AppState`（`ChangeNotifier`）持有全部业务状态，通过 `AppScope.of(context)` 读取；UI 只调用其方法，不直接触网。
-- 启动时从 `SharedPreferences` 恢复设置、城市、天气缓存、日程、闹钟与世界时钟；无城市时先尝试 IP 定位，失败回退默认城市**北京**。
+- 启动时从 `SharedPreferences` 恢复设置、城市、天气缓存、日程、闹钟与世界时钟；无城市时先尝试定位（默认「优先使用系统定位」，失败或关闭开关时用所选 IP 服务），失败回退默认城市**北京**。
+- 日程保存或修改后，`AppState._pushEventReminders()` 会把所有未来提醒（含提前量）批量同步给原生 `ReminderScheduler`；计时器开始 / 暂停 / 重置时同步 `scheduleTimer` / `cancelTimer`，退出应用后由原生在到点时直接弹出全屏界面。
 - 天气数据优先展示本地缓存（10 分钟内视为新鲜），后台静默刷新，成功后写回缓存；刷新失败保留旧数据并记录错误文案。应用在前台时每 5 分钟自动刷新当前城市。
 - 切换单位 / 主题等设置即时生效并持久化；切换天气接口时把 `WeatherApi` 写入 `WeatherService.api` 并强制重拉全部城市，切换 IP 定位服务时写入 `GeoService.ipProvider`，下次定位即生效。
 
@@ -303,6 +321,7 @@ test/
 | 空气质量 | [Open-Meteo Air Quality API](https://open-meteo.com/en/docs/air-quality-api) | US AQI 与六项污染物，仅在天气接口为 Open-Meteo 时提供；失败时不阻塞天气预报展示 |
 | 城市搜索 | [Open-Meteo Geocoding API](https://open-meteo.com/en/docs/geocoding-api) | 中文城市名搜索；不随天气接口切换；热门城市列表内置于应用 |
 | IP 定位（可选） | [ipwho.is](https://ipwho.is/)（默认，中文城市名）、[ip.sb](https://api.ip.sb/geoip)、[GeoJS](https://get.geojs.io/)、[ipinfo.io](https://ipinfo.io/)、[ipapi.is](https://api.ipapi.is/) | 仅用于获取大致城市与坐标；只请求所选服务，不回退 |
+| 系统定位 + 逆地理编码（v1.3.0，默认） | 系统 GPS / 网络定位（`geolocator`）→ [BigDataCloud Reverse Geocode](https://www.bigdatacloud.com/)（免 Key，中文省 / 市 / 县级地名） | 仅在用户点「使用我的位置」或首次无城市自动定位且授予定位权限时调用 |
 | 农历 / 节气 | [`lunar`](https://pub.dev/packages/lunar)（Dart 包） | 本地计算，无网络请求 |
 | 时区 | [`timezone`](https://pub.dev/packages/timezone)（IANA 时区库） | 本地计算世界时钟与数据源时区换算 |
 
@@ -327,7 +346,8 @@ test/
 ## 🔒 隐私说明
 
 - **天气、空气质量**请求只发送所选城市的经纬度至你选中的天气接口（默认 Open-Meteo；也可选 wttr.in / MET Norway）；**城市搜索**只把关键词发给 Open-Meteo 地理编码；均不含任何账号或设备标识。
-- **IP 定位**仅在首次启动或用户主动点击「使用我的位置」时向你选中的定位服务（默认 ipwho.is；也可选 ip.sb / GeoJS / ipinfo.io / ipapi.is）请求一次，用于获取粗略城市；不采集 GPS 精确位置，也不会先请求其他定位服务再回退。
+- **定位**仅在首次启动无城市或用户主动点击「使用我的位置」时触发：默认请求系统定位权限，用 GPS / 网络取得经纬度后发给 BigDataCloud 逆地理编码换取中文地名，不在本地或服务器保存轨迹；关闭「优先使用系统定位」或在设置页拒绝权限时，改为向你选中的 IP 定位服务（默认 ipwho.is；也可选 ip.sb / GeoJS / ipinfo.io / ipapi.is）请求一次获取粗略城市，且不会先请求其他定位服务再回退。
+- **闹钟、计时器与日程提醒**的响铃与全屏展示全部在设备本地由 Android 系统调度完成，日程内容仅保存在本机存储，不会上传。
 - 设置、城市列表、日程、闹钟、世界时钟与最近的天气缓存**全部保存在本机**（Web 为浏览器 `localStorage`，移动端为应用私有存储），不经过任何自有服务器，卸载或清除站点数据即全部删除。
 - 应用**没有**埋点、广告、统计或第三方 SDK；网络请求仅限上表所列服务。
 
@@ -335,12 +355,13 @@ test/
 
 ## ⚠️ 已知限制
 
-- **闹钟后台响铃仅 Android 支持**：Android 版已接入系统 `AlarmManager`，锁屏、退到后台或划掉界面后仍会响铃（需允许通知，Android 14+ 还需允许全屏提醒；部分厂商系统需按引导页放行自启动 / 电池优化）。Web、iOS 与桌面端仍为纯 Dart 前台闹钟，仅在应用处于打开状态时生效。
+- **后台全屏弹出仅 Android 支持**：Android 版已把闹钟、计时器、日程提醒都接入系统 `AlarmManager`，锁屏、退到后台或划掉界面后到点会直接弹出全屏界面并响铃。为保证**亮屏时也直接弹出**（而不是只显示通知），请按引导页允许「全屏提醒」「后台弹出界面（显示在其他应用上层）」并放行自启动 / 电池优化；部分厂商（如小米、华为）对后台启动 Activity 管控较严，若未授予悬浮窗权限，系统可能只显示高优先级通知，点一下即可进入全屏提醒界面。Web、iOS 与桌面端仍为纯 Dart 前台计时 / 闹钟，仅在应用处于打开状态时生效。
 - **天气常驻通知、桌面小组件与 Don't kill my app 引导页仅 Android 生效**：其他平台会自动隐藏相关入口。常驻服务使用 Android 14+ 的 `specialUse` 前台服务类型；若系统清理后台（未放行自启动 / 电池优化），通知与小组件更新可能延迟，直到下次打开应用或系统心跳恢复。
 - **厂商设置页跳转是尽力而为**：不同 ROM 与版本的管理页组件名可能变化，`NativeBridge.openAutoStartSettings()` 依次尝试常见入口，全部失败时退回应用详情页并提示手动路径，同时提供 dontkillmyapp.com 对应厂商说明。
 - **原生后台能力未在真机实测**：当前仓库完成了 `flutter analyze`（0 issues）、全部自动化测试（含原生桥接 Mock、引导页与同步逻辑组件测试）以及 Release APK 构建与 `aapt2` / `apksigner` 产物校验；但受限于开发环境没有 Android 真机或模拟器，AlarmManager 响铃、全屏闹钟界面、常驻通知与桌面小组件的运行时表现未经真机验证，建议安装 APK 后按引导页逐项实测。
 - **APK 使用 debug 签名**：便于直接安装体验，不适合直接上架。
-- **IP 定位为粗略定位**：依赖所选第三方服务的可用性；在部分网络环境（如跨域受限的浏览器或服务限流）下会失败，此时首次启动回退到默认城市北京、手动定位则以 SnackBar 提示，不会影响其他功能；应用不会自动改用其他定位接口。
+- **IP 定位为粗略定位**：IP 库登记的运营商出口常在省会（例如山西临汾霍州的 IP 可能显示为太原），因此 v1.3.0 默认改用系统定位 + 逆地理编码到区县；若关闭该开关或在浏览器 / 桌面端使用 IP 定位，仍可能出现只到市级的偏差。定位失败时首次启动回退到默认城市北京、手动定位则以 SnackBar 提示，不会影响其他功能；应用不会自动改用其他定位接口。
+- **中文城市搜索**：Open-Meteo 地理编码对部分县级市中文名无结果，v1.3.0 会用拼音重试（如「霍州」→ `huozhou`）；极少数生僻地名或纯英文名仍可能搜不到，可直接用英文名或从天气城市列表里选择附近城市。
 - **数据源差异**：wttr.in 只提供 3 天预报与 3 小时间隔，MET Norway 不提供空气质量、分钟级降水与日出日落，且其逐日数据由应用按当地日期聚合；各公开接口均有频率限制，遇到 429 时会提示稍后再试或切换其他数据源。
 - **后台自动刷新仅支持 Open-Meteo**：选择 wttr.in 或 MET Norway 时，Android 常驻通知与桌面小组件不会在后台定时拉取，而是保持应用内最近一次同步的数据，打开应用刷新后自动更新。
 - **逐小时预报最多请求 48 小时、未来 7 天**，缓存 10 分钟后视为过期。
@@ -360,6 +381,8 @@ test/
 
 ## 🗒 版本记录
 
-- **v1.2.0**（当前）：天气接口可自选（Open-Meteo / wttr.in / MET Norway，均为免 API Key 公开接口）；IP 定位服务可自选（ipwho.is / ip.sb / GeoJS / ipinfo.io / ipapi.is，不再自动回退）；设置页新增「天气数据源」分区，天气页、常驻通知与桌面小组件标注当前数据来源；新增数据源解析与切换测试。
+- **v1.4.0**（当前）：闹钟、计时器、日程提醒到点统一直接全屏弹出并响铃（新增 `ReminderScheduler` / `ReminderReceiver`，原生 `setAlarmClock` 调度，退出或划掉后仍生效）；新增日程「到点提醒」（准时 / 提前 5、15、30 分钟 / 提前 1 小时 / 不提醒）；后台运行保护引导新增「允许后台弹出界面（显示在其他应用上层）」步骤，设置页状态面板新增对应状态；Android 14+ 使用 `ActivityOptions` 允许后台直启 Activity，并兼容重新打开应用后恢复运行中的计时器。
+- **v1.3.0**：定位更准——「优先使用系统定位」默认开启，系统定位（GPS / 网络）+ BigDataCloud 免 Key 逆地理编码到区县级中文地名（解决山西临汾霍州只显示太原的问题），可在设置里切回 IP 定位；中文城市搜索失败时自动拼音重试（「霍州」→ `huozhou`）并以中文展示。
+- **v1.2.0**：天气接口可自选（Open-Meteo / wttr.in / MET Norway，均为免 API Key 公开接口）；IP 定位服务可自选（ipwho.is / ip.sb / GeoJS / ipinfo.io / ipapi.is，不再自动回退）；设置页新增「天气数据源」分区，天气页、常驻通知与桌面小组件标注当前数据来源；新增数据源解析与切换测试。
 - **v1.1.0**：Android 原生后台能力——系统闹钟（AlarmManager + 全屏响铃界面）、天气常驻通知、4×2 桌面小组件、Don't kill my app 后台运行保护引导页、开机自恢复。
 - **v1.0.0**：首个版本——Breezy 风格天气、含农历与日程的日历、世界时钟 / 秒表 / 计时器 / 闹钟。

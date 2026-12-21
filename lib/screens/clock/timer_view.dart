@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../services/native_bridge.dart';
 import '../../widgets/common.dart';
 
 enum _TimerPhase { idle, running, paused, finished }
@@ -29,6 +31,9 @@ class _TimerViewState extends State<TimerView> {
     Duration(hours: 1),
   ];
 
+  /// 原生侧计时器快照使用的固定 id。
+  static const String _nativeTimerId = 'smartweathertime-timer';
+
   Duration _duration = const Duration(minutes: 5);
   Duration _remaining = const Duration(minutes: 5);
   DateTime? _endAt;
@@ -36,9 +41,57 @@ class _TimerViewState extends State<TimerView> {
   _TimerPhase _phase = _TimerPhase.idle;
 
   @override
+  void initState() {
+    super.initState();
+    _restoreNativeTimer();
+  }
+
+  @override
   void dispose() {
+    // 只停止界面刷新，不取消原生提醒：退出应用 / 划掉界面后计时器仍会到点弹出全屏提醒。
     _ticker?.cancel();
     super.dispose();
+  }
+
+  /// 应用被系统回收后重新打开时，从原生快照恢复仍在运行的计时器。
+  Future<void> _restoreNativeTimer() async {
+    if (!NativeBridge.supported) return;
+    final raw = await NativeBridge.getTimer();
+    if (raw == null || raw.isEmpty || !mounted) return;
+    try {
+      final m = jsonDecode(raw) as Map<String, dynamic>;
+      final endAtMs = (m['endAt'] as num?)?.toInt();
+      if (endAtMs == null) return;
+      final endAt = DateTime.fromMillisecondsSinceEpoch(endAtMs);
+      final left = endAt.difference(DateTime.now());
+      if (left <= Duration.zero) return;
+      final totalSeconds = (m['totalSeconds'] as num?)?.toInt() ?? 0;
+      setState(() {
+        _phase = _TimerPhase.running;
+        _endAt = endAt;
+        _remaining = left;
+        _duration = totalSeconds > 0 ? Duration(seconds: totalSeconds) : left;
+      });
+      _runTicker();
+    } catch (_) {
+      // 快照损坏时忽略，保持待机界面。
+    }
+  }
+
+  /// 把当前计时器结束时刻登记到 Android 原生调度（到点直接弹出全屏「计时结束」并响铃）。
+  void _syncNative() {
+    final end = _endAt;
+    if (end == null) return;
+    unawaited(NativeBridge.scheduleTimer(
+      id: _nativeTimerId,
+      endAtMs: end.millisecondsSinceEpoch,
+      totalSeconds: _duration.inSeconds,
+      label: formatPreset(_duration),
+    ));
+  }
+
+  void _cancelNative() {
+    unawaited(NativeBridge.cancelTimer());
   }
 
   void _setPreset(Duration d) {
@@ -55,6 +108,7 @@ class _TimerViewState extends State<TimerView> {
       _endAt = DateTime.now().add(_duration);
       _phase = _TimerPhase.running;
     });
+    _syncNative();
     _runTicker();
   }
 
@@ -75,6 +129,7 @@ class _TimerViewState extends State<TimerView> {
   void _pause() {
     _ticker?.cancel();
     _ticker = null;
+    _cancelNative();
     final end = _endAt;
     setState(() {
       var left = end == null ? _remaining : end.difference(DateTime.now());
@@ -89,12 +144,14 @@ class _TimerViewState extends State<TimerView> {
       _endAt = DateTime.now().add(_remaining);
       _phase = _TimerPhase.running;
     });
+    _syncNative();
     _runTicker();
   }
 
   void _reset() {
     _ticker?.cancel();
     _ticker = null;
+    _cancelNative();
     setState(() {
       _phase = _TimerPhase.idle;
       _remaining = _duration;
@@ -108,6 +165,7 @@ class _TimerViewState extends State<TimerView> {
       _remaining = _remaining + const Duration(minutes: 1);
       if (_endAt != null) _endAt = _endAt!.add(const Duration(minutes: 1));
     });
+    if (_phase == _TimerPhase.running) _syncNative();
   }
 
   void _finish() {
@@ -118,6 +176,11 @@ class _TimerViewState extends State<TimerView> {
       _remaining = Duration.zero;
       _endAt = null;
     });
+    if (NativeBridge.supported) {
+      // Android：到点由原生 ReminderReceiver 直接拉起全屏「计时结束」界面并循环响铃（前台、后台一致），
+      // 这里只更新界面状态，不再重复播放提示音或弹底部提示条。
+      return;
+    }
     SystemSound.play(SystemSoundType.alert);
     HapticFeedback.heavyImpact();
     if (mounted) {

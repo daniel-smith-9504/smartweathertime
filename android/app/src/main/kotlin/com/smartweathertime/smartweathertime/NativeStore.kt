@@ -14,6 +14,9 @@ object NativeStore {
     private const val K_SERVICE_ENABLED = "service_enabled"
     private const val K_SERVICE_RUNNING = "service_running"
     private const val K_SCHEDULED_IDS = "scheduled_ids"
+    private const val K_TIMER = "timer_json"
+    private const val K_EVENTS = "event_reminders_json"
+    private const val K_EVENT_IDS = "event_scheduled_ids"
 
     fun prefs(c: Context): SharedPreferences = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -85,6 +88,65 @@ object NativeStore {
         val raw = prefs(c).getString(K_OPS, null) ?: "[]"
         prefs(c).edit().remove(K_OPS).apply()
         return raw
+    }
+
+    // ---------------- 计时器与日程提醒 ----------------
+
+    fun timer(c: Context): JSONObject? {
+        val raw = prefs(c).getString(K_TIMER, null) ?: return null
+        return try {
+            JSONObject(raw)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun saveTimer(c: Context, obj: JSONObject) {
+        prefs(c).edit().putString(K_TIMER, obj.toString()).apply()
+    }
+
+    fun clearTimer(c: Context) {
+        prefs(c).edit().remove(K_TIMER).apply()
+    }
+
+    fun events(c: Context): JSONArray {
+        val raw = prefs(c).getString(K_EVENTS, null) ?: return JSONArray()
+        return try {
+            JSONArray(raw)
+        } catch (_: Exception) {
+            JSONArray()
+        }
+    }
+
+    fun saveEvents(c: Context, arr: JSONArray) {
+        prefs(c).edit().putString(K_EVENTS, arr.toString()).apply()
+    }
+
+    fun findEvent(c: Context, id: String): JSONObject? {
+        val arr = events(c)
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            if (o.optString("id") == id) return o
+        }
+        return null
+    }
+
+    /** 一次性日程提醒触发后从原生快照移除，避免设备重启或页面重建时重复提醒。 */
+    fun removeEvent(c: Context, id: String) {
+        val arr = events(c)
+        val out = JSONArray()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            if (o.optString("id") != id) out.put(o)
+        }
+        saveEvents(c, out)
+    }
+
+    fun eventScheduledIds(c: Context): Set<String> =
+        prefs(c).getStringSet(K_EVENT_IDS, emptySet())?.toSet() ?: emptySet()
+
+    fun saveEventScheduledIds(c: Context, ids: Set<String>) {
+        prefs(c).edit().putStringSet(K_EVENT_IDS, ids).apply()
     }
 
     // ---------------- 调度状态 ----------------

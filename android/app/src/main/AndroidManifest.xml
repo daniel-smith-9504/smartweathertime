@@ -16,6 +16,11 @@
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
     <!-- 引导用户忽略电池优化（保持后台服务存活） -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
+    <!-- 显示在其他应用上层 / 后台弹出界面：让闹钟、计时器与日程提醒到点时在后台直接弹出全屏界面（而非只留一条通知） -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+    <!-- 系统定位（GPS / Wi-Fi / 基站）：仅在用户点击「使用我的位置」并允许后获取粗略位置，用于精确到区县 -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
 
     <application
         android:label="晴时"
@@ -81,6 +86,11 @@
         <!-- 系统闹钟触发接收器 -->
         <receiver
             android:name=".AlarmReceiver"
+            android:exported="false"/>
+
+        <!-- 计时器、日程提醒与稍后提醒的到点接收器（直接弹出全屏提醒界面） -->
+        <receiver
+            android:name=".ReminderReceiver"
             android:exported="false"/>
 
         <!-- 小组件/常驻通知上的“刷新”动作 -->

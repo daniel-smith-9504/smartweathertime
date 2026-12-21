@@ -7,7 +7,7 @@ import '../../services/geo_service.dart';
 import '../../state/app_scope.dart';
 import '../../widgets/common.dart';
 
-/// 城市管理：已保存城市（可切换、删除、排序）、IP 定位、搜索添加。
+/// 城市管理：已保存城市（可切换、删除、排序）、定位（系统定位 / IP 定位）、搜索添加。
 class CitiesPage extends StatefulWidget {
   const CitiesPage({super.key});
 
@@ -97,8 +97,12 @@ class _CitiesPageState extends State<CitiesPage> {
     if (!mounted) return;
     setState(() => _locating = false);
     if (city == null) {
+      final message = app.lastLocateError ??
+          (app.settings.preciseLocation
+              ? '定位失败，请确认已开启手机位置信息并允许晴时使用位置，或在设置中关闭「优先使用系统定位」改用 IP 定位'
+              : 'IP 定位失败，请通过搜索手动添加城市，或在设置中开启「优先使用系统定位」');
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('自动定位失败，请通过搜索手动添加城市')),
+        SnackBar(content: Text(message), duration: const Duration(seconds: 5)),
       );
     } else {
       Navigator.of(context).pop();
@@ -254,7 +258,9 @@ class _CitiesPageState extends State<CitiesPage> {
                       Text('使用我的位置', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: scheme.onSurface)),
                       const SizedBox(height: 2),
                       Text(
-                        '通过 IP 粗略定位，无需授予定位权限',
+                        app.settings.preciseLocation
+                            ? '系统定位（GPS / 网络），精确到区县，首次需允许位置权限'
+                            : 'IP 粗略定位（只能到城市级，可能显示为运营商出口所在省会）',
                         style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
                       ),
                     ],

@@ -10,6 +10,17 @@ DateTime parseDateKey(String key) {
   return DateTime(int.parse(p[0]), int.parse(p[1]), int.parse(p[2]));
 }
 
+/// 日程提醒可选偏移（分钟，提前量）；null 表示不提醒，0 表示准时提醒。
+const List<int?> kEventRemindOptions = [null, 0, 5, 15, 30, 60];
+
+/// 把提醒提前量转成中文标签：null → 不提醒，0 → 准时提醒，5 → 提前 5 分钟，60 → 提前 1 小时。
+String eventRemindLabel(int? before) {
+  if (before == null) return '不提醒';
+  if (before <= 0) return '准时提醒';
+  if (before % 60 == 0) return '提前 ${before ~/ 60} 小时';
+  return '提前 $before 分钟';
+}
+
 class CalendarEvent {
   const CalendarEvent({
     required this.id,
@@ -19,6 +30,7 @@ class CalendarEvent {
     this.note = '',
     this.colorIndex = 0,
     this.createdAt,
+    this.remindBefore,
   });
 
   final String id;
@@ -35,7 +47,18 @@ class CalendarEvent {
   final int colorIndex;
   final DateTime? createdAt;
 
+  /// 提醒提前量（分钟）：null = 不提醒，0 = 准时提醒，5/15/30/60 = 提前相应分钟；全天事件不提醒。
+  final int? remindBefore;
+
   bool get isAllDay => minutes == null;
+
+  /// 提醒触发时刻；未设置提醒或全天事件时为 null。
+  DateTime? get remindAt {
+    if (minutes == null || remindBefore == null) return null;
+    return dateTime.subtract(Duration(minutes: remindBefore!));
+  }
+
+  String get remindLabel => eventRemindLabel(remindBefore);
 
   DateTime get dateTime {
     final d = parseDateKey(date);
@@ -57,6 +80,8 @@ class CalendarEvent {
     bool clearTime = false,
     String? note,
     int? colorIndex,
+    int? remindBefore,
+    bool clearRemind = false,
   }) =>
       CalendarEvent(
         id: id,
@@ -66,6 +91,7 @@ class CalendarEvent {
         note: note ?? this.note,
         colorIndex: colorIndex ?? this.colorIndex,
         createdAt: createdAt,
+        remindBefore: clearRemind ? null : (remindBefore ?? this.remindBefore),
       );
 
   Map<String, dynamic> toJson() => {
@@ -76,6 +102,7 @@ class CalendarEvent {
         'note': note,
         'colorIndex': colorIndex,
         'createdAt': createdAt?.toIso8601String(),
+        'remindBefore': remindBefore,
       };
 
   factory CalendarEvent.fromJson(Map<String, dynamic> j) => CalendarEvent(
@@ -86,5 +113,6 @@ class CalendarEvent {
         note: j['note'] as String? ?? '',
         colorIndex: (j['colorIndex'] as num?)?.toInt() ?? 0,
         createdAt: j['createdAt'] == null ? null : DateTime.tryParse(j['createdAt'] as String),
+        remindBefore: (j['remindBefore'] as num?)?.toInt(),
       );
 }

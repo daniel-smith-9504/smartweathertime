@@ -183,7 +183,7 @@ class SettingsPage extends StatelessWidget {
                   icon: Icons.privacy_tip_outlined,
                   title: '定位方式',
                   detail:
-                      '当前使用 ${settings.geoProvider.label} 通过 IP 粗略定位，不申请 GPS 权限；也可以手动搜索并添加任意城市。',
+                      '${settings.preciseLocation ? '点击「使用我的位置」时优先调用系统定位（GPS / 网络，需授予位置权限），可精确到区县；关闭或不可用时改用 ' : '当前使用 '}${settings.geoProvider.label} 通过 IP 粗略定位（仅城市级，可能显示为运营商出口所在省会）。也可以手动搜索并添加任意城市，支持「霍州」等中文县级市。',
                 ),
                 const SizedBox(height: 12),
                 const _InfoRow(icon: Icons.sync_rounded, title: '自动刷新', detail: '天气数据 10 分钟后视为过期；应用打开期间每 5 分钟检查并静默刷新，也支持下拉手动刷新。'),
@@ -221,7 +221,7 @@ class SettingsPage extends StatelessWidget {
                       Text('晴时 SmartWeatherTime', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: scheme.onSurface)),
                       const SizedBox(height: 3),
                       Text(
-                        '版本 1.2.0 · 天气、日历、时钟三合一',
+                        '版本 1.4.0 · 天气、日历、时钟三合一',
                         style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
                       ),
                       const SizedBox(height: 2),
@@ -337,9 +337,43 @@ class _DataSourceSection extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Icon(Icons.location_on_rounded, size: 20, color: scheme.primary),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '优先使用系统定位（更准确）',
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: scheme.onSurface),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          '开启后点击「使用我的位置」会请求系统位置权限，用 GPS / Wi-Fi / 基站定位到所在区县（例如山西临汾霍州），不再只靠 IP 定位到省会；关闭则改用下方所选的 IP 定位服务。',
+                          style: TextStyle(fontSize: 12, height: 1.45, color: scheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Switch(
+                    value: settings.preciseLocation,
+                    onChanged: (v) => app.updateSettings(app.settings.copyWith(preciseLocation: v)),
+                  ),
+                ],
+              ),
+              Divider(height: 24, color: scheme.outlineVariant.withValues(alpha: 0.45)),
               _FieldLabel(
                 title: 'IP 定位服务',
-                subtitle: '当前：${settings.geoProvider.label}（${settings.geoProvider.host}）',
+                subtitle: settings.preciseLocation
+                    ? '备用 · 当前：${settings.geoProvider.label}（${settings.geoProvider.host}）'
+                    : '当前：${settings.geoProvider.label}（${settings.geoProvider.host}）',
               ),
               const SizedBox(height: 4),
               for (var i = 0; i < IpGeoProvider.values.length; i++) ...[
@@ -362,7 +396,7 @@ class _DataSourceSection extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(6, 10, 6, 0),
           child: Text(
-            '仅影响「使用我的位置」与首次启动时的自动定位：只请求所选中的服务，失败时直接提示定位失败，不会悄悄改用其他定位接口。城市搜索（地理编码）仍由 Open-Meteo 提供；所有定位服务均为免费、无需 API Key 的公开接口，部分有频率限制。',
+            'IP 定位只能到城市级：运营商的 IP 出口常登记在省会（例如山西临汾霍州的宽带 / 手机 IP 往往显示为太原），这不是故障——需要区县级精度时请开启上方「优先使用系统定位」并授予位置权限。IP 服务只请求选中的那一个，失败时直接提示、不会改用其他定位接口。城市搜索（地理编码）仍由 Open-Meteo 提供，支持「霍州」等中文县级市名（自动转拼音检索，名称由 BigDataCloud 免费逆地理编码中文化）。所有服务均为免费、无需 API Key 的公开接口，部分有频率限制。',
             style: TextStyle(fontSize: 11.5, height: 1.5, color: scheme.onSurfaceVariant),
           ),
         ),
@@ -605,6 +639,21 @@ class _BackgroundSectionState extends State<_BackgroundSection> with WidgetsBind
                           } else {
                             await NativeBridge.openExactAlarmSettings();
                           }
+                        }),
+              ),
+              Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.45)),
+              _StatusTile(
+                icon: Icons.layers_rounded,
+                title: '后台弹出界面',
+                ok: status?.overlayAllowed,
+                okText: '已允许，闹钟 / 计时器 / 日程提醒到点直接弹出全屏界面',
+                badText: '未允许，亮屏时可能只弹出通知',
+                actionLabel: '去开启',
+                onAction: _busy
+                    ? null
+                    : () => _run(() async {
+                          await NativeBridge.openOverlaySettings();
+                          _snack('请允许晴时「显示在其他应用上层 / 后台弹出界面」，返回后自动检测状态');
                         }),
               ),
               Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.45)),

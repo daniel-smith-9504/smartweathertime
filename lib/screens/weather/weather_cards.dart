@@ -201,7 +201,7 @@ class DailyCard extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 6),
             child: SectionTitle(
               icon: Icons.calendar_month_rounded,
-              title: '7 天预报',
+              title: days.length >= 7 ? '7 天预报' : '${days.length} 天预报',
               trailing: Text(
                 '点击日期看详情',
                 style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant, fontWeight: FontWeight.w500),

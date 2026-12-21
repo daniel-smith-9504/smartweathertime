@@ -1,6 +1,7 @@
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:smartweathertime/models/city.dart';
+import 'package:smartweathertime/models/data_sources.dart';
 import 'package:smartweathertime/models/weather.dart';
 import 'package:smartweathertime/services/geo_service.dart';
 import 'package:smartweathertime/services/weather_service.dart';
@@ -129,11 +130,17 @@ class FakeWeatherService extends WeatherService {
   int calls = 0;
   String? lastError;
 
+  /// 最近一次调用时服务上生效的数据源与传入的城市时区（用于验证 AppState 的切换逻辑）。
+  WeatherApi? lastApi;
+  String? lastTimezone;
+
   /// 设置下一次（及之后）fetchWeather 抛出的错误消息；传 null 恢复成功。
   void failWith(String? message) => lastError = message;
 
   @override
-  Future<WeatherData> fetchWeather(double latitude, double longitude) async {
+  Future<WeatherData> fetchWeather(double latitude, double longitude, {String? timezone}) async {
+    lastApi = api;
+    lastTimezone = timezone;
     final index = calls < _results.length ? calls : _results.length - 1;
     calls++;
     if (lastError != null) throw WeatherException(lastError!);
@@ -148,8 +155,14 @@ class FakeGeoService extends GeoService {
   City? location;
   List<City> searchResults;
 
+  /// 最近一次 ipLocation 调用时生效的定位服务。
+  IpGeoProvider? lastProvider;
+
   @override
-  Future<City?> ipLocation() async => location;
+  Future<City?> ipLocation() async {
+    lastProvider = ipProvider;
+    return location;
+  }
 
   @override
   Future<List<City>> search(String query) async {

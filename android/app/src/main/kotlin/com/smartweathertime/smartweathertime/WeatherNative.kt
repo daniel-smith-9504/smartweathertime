@@ -8,7 +8,7 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * 原生侧天气拉取（Open-Meteo，无需 Key）：
+ * 原生侧天气拉取（Open-Meteo，无需 Key；仅在用户选择 Open-Meteo 时生效）：
  * 当应用被切到后台或划掉后，由前台服务 / 小组件刷新在原生层直接更新载荷，
  * 从而让常驻通知与桌面小组件持续保持最新。
  */
@@ -20,6 +20,9 @@ object WeatherNative {
      * 网络失败或数据异常时返回 null，调用方保留旧载荷。
      */
     fun fetch(c: Context, payload: JSONObject): JSONObject? {
+        // 用户在应用内选择了其他天气接口（wttr.in / MET Norway）时，原生层不直接用 Open-Meteo 覆盖其数据；
+        // 常驻通知与小组件会保持应用内刷新后的最新内容。
+        if (payload.optString("api", "openMeteo") != "openMeteo") return null
         val lat = payload.optDouble("latitude", Double.NaN)
         val lon = payload.optDouble("longitude", Double.NaN)
         if (lat.isNaN() || lon.isNaN()) return null
@@ -71,6 +74,7 @@ object WeatherNative {
      */
     fun refresh(c: Context, force: Boolean, maxAgeMs: Long = 25 * 60 * 1000L): Boolean {
         val payload = NativeStore.payload(c) ?: return false
+        if (payload.optString("api", "openMeteo") != "openMeteo") return false
         if (!force && !isStale(payload, maxAgeMs)) return false
         if (!fetching.compareAndSet(false, true)) return false
         try {
@@ -91,7 +95,7 @@ object WeatherNative {
         conn.connectTimeout = 10_000
         conn.readTimeout = 15_000
         conn.setRequestProperty("Accept", "application/json")
-        conn.setRequestProperty("User-Agent", "SmartWeatherTime/1.1 (Android)")
+        conn.setRequestProperty("User-Agent", "SmartWeatherTime/1.2 (Android)")
         try {
             val code = conn.responseCode
             if (code !in 200..299) throw java.io.IOException("HTTP $code")

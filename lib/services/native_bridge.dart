@@ -1,0 +1,151 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+/// Android 原生能力桥接：系统闹钟、天气常驻通知、桌面小组件、系统权限与 OEM 后台设置。
+///
+/// 仅在 Android 上生效；在 Web、桌面或未注册原生端的测试环境里调用会安全地返回
+/// `null` / `false`，不会抛异常。
+class NativeBridge {
+  NativeBridge._();
+
+  static const MethodChannel _channel = MethodChannel('com.smartweathertime/native');
+
+  /// 仅用于测试：强制开关桥接能力。
+  static bool? debugOverrideSupported;
+
+  /// 当前平台是否具备原生桥接。
+  static bool get supported {
+    if (debugOverrideSupported != null) return debugOverrideSupported!;
+    if (kIsWeb) return false;
+    return defaultTargetPlatform == TargetPlatform.android;
+  }
+
+  static Future<T?> _call<T>(String method, [Map<String, dynamic>? args]) async {
+    if (!supported) return null;
+    try {
+      return await _channel.invokeMethod<T>(method, args);
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  /// 查询通知、电池优化、全屏提醒、自启动、常驻服务与小组件等系统状态。
+  static Future<NativeStatus?> getStatus() async {
+    final raw = await _call<Map>('getStatus');
+    if (raw == null) return null;
+    return NativeStatus.fromMap(Map<String, dynamic>.from(raw));
+  }
+
+  /// Android 13+ 弹出通知权限请求；返回是否已获得通知权限。
+  static Future<bool> requestNotificationPermission() async {
+    return (await _call<bool>('requestNotificationPermission')) ?? false;
+  }
+
+  static Future<void> openNotificationSettings() => _call('openNotificationSettings');
+
+  static Future<void> openBatteryOptimizationSettings() => _call('openBatteryOptimizationSettings');
+
+  static Future<void> requestIgnoreBatteryOptimizations() => _call('requestIgnoreBatteryOptimizations');
+
+  static Future<void> openExactAlarmSettings() => _call('openExactAlarmSettings');
+
+  static Future<void> openFullScreenIntentSettings() => _call('openFullScreenIntentSettings');
+
+  /// 打开厂商「自启动 / 后台运行」管理页；返回 `false` 表示系统没有对应入口、已退回应用详情页。
+  static Future<bool> openAutoStartSettings() async {
+    return (await _call<bool>('openAutoStartSettings')) ?? false;
+  }
+
+  static Future<void> openAppDetailsSettings() => _call('openAppDetailsSettings');
+
+  /// 在浏览器中打开 Don't kill my app 对应厂商的说明页（传空字符串打开首页）。
+  static Future<void> openDontKillMyApp(String vendorSlug) => _call('openDontKillMyApp', {'vendor': vendorSlug});
+
+  /// 请求把天气小组件固定到桌面；返回 `false` 表示当前桌面不支持一键添加。
+  static Future<bool> requestPinWidget() async {
+    return (await _call<bool>('requestPinWidget')) ?? false;
+  }
+
+  /// 把全部闹钟（JSON 数组）同步给原生系统闹钟调度。
+  static Future<void> syncAlarms(String alarmsJson) => _call('syncAlarms', {'alarms': alarmsJson});
+
+  /// 把当前城市天气载荷（JSON）同步给原生常驻通知与桌面小组件。
+  static Future<void> setWeather(String weatherJson) => _call('setWeather', {'weather': weatherJson});
+
+  /// 开启 / 关闭天气常驻前台服务。
+  static Future<void> setBackgroundService(bool enabled) => _call('setBackgroundService', {'enabled': enabled});
+
+  /// 请求立即在原生层刷新天气（通知与小组件随之更新）。
+  static Future<void> refreshWeather() => _call('refreshWeather');
+
+  /// 取出并清除原生侧对闹钟的变更记录（停止 / 稍后提醒），供 Flutter 恢复时合并。
+  static Future<List<Map<String, dynamic>>> consumeAlarmChanges() async {
+    final raw = await _call<String>('consumeAlarmChanges');
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        return decoded.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      }
+    } catch (_) {
+      // 忽略损坏的变更记录
+    }
+    return const [];
+  }
+}
+
+/// 原生侧返回的系统状态快照。
+class NativeStatus {
+  const NativeStatus({
+    this.sdkInt = 0,
+    this.manufacturer = '',
+    this.brand = '',
+    this.model = '',
+    this.vendorSlug = '',
+    this.vendorName = 'Android',
+    this.notificationsEnabled = false,
+    this.exactAlarmAllowed = true,
+    this.canUseFullScreenIntent = true,
+    this.ignoringBatteryOptimizations = false,
+    this.serviceRunning = false,
+    this.serviceEnabled = false,
+    this.widgetPinSupported = false,
+  });
+
+  final int sdkInt;
+  final String manufacturer;
+  final String brand;
+  final String model;
+  final String vendorSlug;
+  final String vendorName;
+  final bool notificationsEnabled;
+  final bool exactAlarmAllowed;
+  final bool canUseFullScreenIntent;
+  final bool ignoringBatteryOptimizations;
+  final bool serviceRunning;
+  final bool serviceEnabled;
+  final bool widgetPinSupported;
+
+  factory NativeStatus.fromMap(Map<String, dynamic> m) {
+    bool b(String k, {bool def = false}) => m[k] is bool ? m[k] as bool : def;
+    return NativeStatus(
+      sdkInt: (m['sdkInt'] as num?)?.toInt() ?? 0,
+      manufacturer: m['manufacturer']?.toString() ?? '',
+      brand: m['brand']?.toString() ?? '',
+      model: m['model']?.toString() ?? '',
+      vendorSlug: m['vendorSlug']?.toString() ?? '',
+      vendorName: m['vendorName']?.toString() ?? 'Android',
+      notificationsEnabled: b('notificationsEnabled'),
+      exactAlarmAllowed: b('exactAlarmAllowed', def: true),
+      canUseFullScreenIntent: b('canUseFullScreenIntent', def: true),
+      ignoringBatteryOptimizations: b('ignoringBatteryOptimizations'),
+      serviceRunning: b('serviceRunning'),
+      serviceEnabled: b('serviceEnabled'),
+      widgetPinSupported: b('widgetPinSupported'),
+    );
+  }
+}

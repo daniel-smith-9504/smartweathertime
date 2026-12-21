@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/formatters.dart';
 import '../../models/alarm.dart';
+import '../../services/native_bridge.dart';
 import '../../state/app_scope.dart';
 import '../../widgets/clock_ticker.dart';
 import 'alarm_view.dart';
@@ -40,7 +41,11 @@ class _ClockPageState extends State<ClockPage> {
   @override
   void initState() {
     super.initState();
-    _alarmTimer = Timer.periodic(const Duration(seconds: 1), (_) => _checkAlarms());
+    // Android 上闹钟由原生系统闹钟（AlarmManager）调度并由原生响铃界面提示，退到后台也能准时响；
+    // 其他平台保留应用内每秒检查的兜底逻辑。
+    if (!NativeBridge.supported) {
+      _alarmTimer = Timer.periodic(const Duration(seconds: 1), (_) => _checkAlarms());
+    }
   }
 
   @override
@@ -82,7 +87,8 @@ class _ClockPageState extends State<ClockPage> {
         },
         onSnooze: () async {
           await app.saveAlarm(alarm.copyWith(
-            enabled: true,
+            // 仅一次的闹钟稍后提醒时不恢复主开关，避免次日同一时间再次响铃。
+            enabled: alarm.isOnce ? false : alarm.enabled,
             snoozeUntil: DateTime.now().add(const Duration(minutes: 5)),
           ));
           if (dialogContext.mounted) Navigator.of(dialogContext).pop();

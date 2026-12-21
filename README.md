@@ -2,7 +2,9 @@
 
 **天气 · 日历 · 时钟，三合一的 Flutter 应用。** 天气模块参考 [Breezy Weather](https://github.com/breezy-weather/breezy-weather) 的 Material 3 Expressive 设计语言：随天气与昼夜变化的天空渐变主视觉、自绘天气图标与图表、可自由开关的主页卡片流；日历内置农历 / 节气 / 节日与日程管理；时钟提供世界时钟、秒表、计时器和闹钟。
 
-应用基于 **Flutter 3.50（Dart 3.14）** 开发，一套代码同时面向 Android、iOS、Web 与桌面端。
+在 Android 上（v1.1.0 新增），晴时进一步接入了系统级后台能力：**锁屏 / 后台也能响的系统闹钟**、参考 Breezy Weather 的**天气常驻通知**与 **4×2 桌面小组件**，并内置一套类似 [Don't kill my app!](https://dontkillmyapp.com) 的**后台运行保护引导页**，帮助用户在小米、华为、OPPO、vivo、三星等厂商系统里给应用放行。
+
+应用基于 **Flutter 3.50（Dart 3.14）** 开发，一套代码同时面向 Android、iOS、Web 与桌面端（原生后台能力仅 Android 生效，其他平台自动降级为纯 Flutter 实现）。
 
 ---
 
@@ -35,6 +37,15 @@
 - **秒表**：开始 / 暂停 / 继续、计次（单圈与总计自动标注最快 / 最慢圈）、重置。
 - **计时器**：1 / 3 / 5 / 10 / 15 / 25 / 45 分钟与 1 小时预设，自定义 ±1 分钟，圆环进度，暂停 / 继续 / 加 1 分钟 / 取消。
 - **闹钟**：仅一次、工作日、每天、周末或自选星期；时间选择对话框、备注标签、开关；支持稍后提醒（5 分钟）。
+- **Android 系统闹钟（v1.1.0）**：闹钟交给系统 `AlarmManager`（`setAlarmClock`）调度，锁屏、退到后台、划掉界面后都会准时响铃；响铃时点亮屏幕并弹出全屏闹钟界面（Android 14+ 需允许全屏通知），播放系统闹钟铃声与震动，支持「稍后提醒 5 分钟 / 停止」。
+
+### 🔔 Android 原生后台能力（v1.1.0 新增，参考 Breezy Weather）
+
+- **天气常驻通知**：前台服务维持一条低打扰的常驻通知，实时显示当前城市、温度、天气现象、高低温、空气质量与更新时间，带「刷新」按钮；约每 30 分钟（服务内每 10 分钟检查，数据超过 25 分钟视为过期）自动向 Open-Meteo 拉取最新数据。可在「设置 → 后台运行与通知 → 天气常驻通知」随时关闭。
+- **桌面小组件（4×2）**：Breezy 风格的蓝天下拉渐变小卡片，展示城市、当前温度、天气图标与文案、高低温、空气质量与更新时间，点击打开应用，点击右上角可立即刷新；支持在「设置 → 后台运行与通知 → 桌面小组件」一键请求固定到桌面（不支持的桌面会提示长按桌面手动添加）。
+- **后台运行保护引导页（Don't kill my app）**：按「允许通知 → 忽略电池优化 → 允许自启动与后台运行 → 允许全屏闹钟提醒 → 最近任务界面加锁」五步给出可操作清单，实时检测每一项的授权状态；根据机型自动匹配小米 / 红米（MIUI · HyperOS）、华为 / 荣耀、OPPO / 一加 / realme、vivo / iQOO、三星、魅族、原生 Android 的厂商设置路径，并可一键跳转到系统对应页或 dontkillmyapp.com 对应厂商说明页。
+- **开机自恢复**：开机、时间 / 时区变更、应用更新或精确闹钟权限变化后自动重新调度闹钟并恢复常驻服务。
+- **设置页状态面板**：「设置 → 后台运行与通知」集中展示通知权限、电池优化、系统闹钟与全屏提醒、自启动 / 后台运行、桌面小组件、常驻服务六项状态，并提供天气常驻通知总开关。
 
 ### 🎨 设计
 
@@ -116,12 +127,14 @@ flutter run -d linux
 # Web（<base href="/"> 方便部署到任意静态服务器子路径根）
 flutter build web --release --base-href /
 
-# Android APK（需要 Android SDK）
+# Android APK（需要 Android SDK，建议 JDK 17）
 flutter build apk --release
 
 # iOS（需要 macOS + Xcode）
 flutter build ios --release
 ```
+
+APK 产物位于 `build/app/outputs/flutter-apk/app-release.apk`。v1.1.0 的构建产物同时放在仓库的 [`release/晴时-v1.1.0.apk`](release/)，可直接下载安装（见下方「安装 APK」）。
 
 Web 构建产物位于 `build/web/`，可直接用任意静态服务器托管：
 
@@ -134,8 +147,62 @@ python3 -m http.server 8765 --directory build/web
 
 ```bash
 flutter analyze   # 0 issues
-flutter test      # 99 个单元测试与组件冒烟测试
+flutter test      # 113 个单元测试与组件测试
 ```
+
+---
+
+## 📱 Android 后台能力说明（v1.1.0）
+
+> 本节对应「闹钟退到后台 / 锁屏也要响」「天气参考 Breezy Weather 的桌面小组件和常驻通知」「类似 Don't kill my app 的授权引导」。
+
+### 安装 APK
+
+1. 取到 `release/晴时-v1.1.0.apk`（或自行构建的 `build/app/outputs/flutter-apk/app-release.apk`）传到 Android 手机（Android 7.0 / API 24 及以上）。
+2. 点击安装；首次安装需在系统弹窗里允许「安装未知来源应用」。
+3. 首次启动会请求**通知权限**，请选择允许；随后在「设置 → 后台运行与通知」或闹钟页顶部的提示条进入**后台运行保护**引导页，按清单逐项放行。
+
+> 当前 APK 使用 Flutter 模板默认的 **debug 签名**（便于直接安装体验），上架应用商店前请替换为自己的 release 签名。
+
+### 原生层做了什么
+
+| 能力 | 实现 | 位置 |
+| --- | --- | --- |
+| 后台 / 锁屏闹钟 | `AlarmManager.setAlarmClock()` 精确定时并显示系统闹钟图标；`AlarmReceiver` 触发 → `AlarmRingActivity` 全屏响铃（点亮屏幕、系统闹钟铃声循环、震动），同时发高优先级全屏通知兜底 | `AlarmScheduler.kt`、`AlarmReceiver.kt`、`AlarmRing.kt`、`AlarmRingActivity.kt` |
+| 稍后提醒 / 停止 | 响铃界面的操作写入 `NativeStore` 待办队列并立即重排下一次闹钟；应用回到前台时 `AppState.syncWithNativeOnResume()` 合并回 Dart 状态并持久化 | `AlarmRingActivity.kt`、`NativeStore.kt`、`lib/state/app_state.dart` |
+| 天气常驻通知 | 前台服务（`foregroundServiceType="specialUse"`）持有低打扰常驻通知，每 10 分钟检查一次、数据超过 25 分钟用 Open-Meteo 刷新并更新通知 | `WeatherKeepAliveService.kt`、`WeatherNative.kt`、`WeatherUi.kt` |
+| 桌面小组件 4×2 | `AppWidgetProvider` + `RemoteViews`，30 分钟系统心跳 + 过期自动拉取；点击卡片打开应用、点击刷新图标立即更新 | `WeatherWidgetProvider.kt`、`ActionReceiver.kt`、`res/layout/widget_weather.xml` |
+| Don't kill my app 引导 | 引导页五步清单 + 厂商自带管理页的 Intent 跳转 + dontkillmyapp.com 说明页 | `lib/screens/weather/background_guide_page.dart`、`NativeBridge.kt` |
+| 开机自恢复 | 监听 `BOOT_COMPLETED`、`TIME_SET`、`TIMEZONE_CHANGED`、`MY_PACKAGE_REPLACED`、`SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED` 重新排程 | `BootReceiver.kt` |
+| Dart ↔ 原生桥接 | `MethodChannel("com.smartweathertime/native")`：状态查询、权限/设置页跳转、闹钟同步、天气载荷同步、常驻服务开关、待办操作消费 | `lib/services/native_bridge.dart`、`NativeBridge.kt` |
+
+### 申请的权限（`android/app/src/main/AndroidManifest.xml`）
+
+| 权限 | 用途 |
+| --- | --- |
+| `INTERNET` | 获取天气与空气质量 |
+| `POST_NOTIFICATIONS` | Android 13+ 通知权限：闹钟响铃通知、天气常驻通知 |
+| `FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_SPECIAL_USE` | 天气常驻前台服务（子类型说明：weather persistent notification and home screen widget updates） |
+| `RECEIVE_BOOT_COMPLETED` | 开机后恢复闹钟与常驻服务 |
+| `WAKE_LOCK`、`VIBRATE` | 闹钟响铃时唤醒设备与震动 |
+| `USE_FULL_SCREEN_INTENT` | 锁屏全屏闹钟界面 |
+| `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | 引导用户将晴时加入电池优化白名单 |
+
+> 说明：`SCHEDULE_EXACT_ALARM` 属于特殊权限，普通应用无法直接申请；本应用使用 `setAlarmClock()`（闹钟类应用场景，系统默认允许且会显示闹钟图标），若个别 ROM 仍限制精确闹钟，引导页会给出跳转入口并自动回退为 `setExactAndAllowWhileIdle()` / 普通定时。
+
+### 各厂商后台设置速查（详见应用内引导页）
+
+| 厂商 | 关键步骤 |
+| --- | --- |
+| 小米 / 红米（MIUI · HyperOS） | 设置 → 应用设置 → 应用管理 → 晴时：开启自启动、省电策略选「无限制」；最近任务界面下拉锁定晴时 |
+| 华为 / 荣耀（EMUI · HarmonyOS · MagicOS） | 设置 → 应用和服务 → 应用启动管理 → 晴时：关闭自动管理，允许自启动 / 关联启动 / 后台活动 |
+| OPPO / 一加 / realme（ColorOS） | 设置 → 电池 → 更多设置 / 耗电管理 → 晴时：允许完全后台行为、允许自启动 |
+| vivo / iQOO（OriginOS · Funtouch OS） | i 管家 → 应用管理 → 权限管理 → 自启动 / 后台启动：允许晴时；电池 → 后台高耗电 |
+| 三星（One UI） | 设置 → 电池 → 后台使用限制 → 从不停机的应用：添加晴时 |
+| 魅族（Flyme） | 手机管家 → 权限管理 → 自启动；省电模式 → 待机耗电管理 |
+| 原生 Android / Pixel | 设置 → 应用 → 晴时 → 电池 → 不受限制；关闭自适应电池对该应用的优化 |
+
+> 厂商路径可能随系统版本略有差异；应用内引导页提供「打开自启动设置」「Don't kill my app 查看说明」等按钮，会优先直达对应系统页，找不到时退回应用详情页或浏览器说明页。
 
 ---
 
@@ -160,6 +227,7 @@ lib/
 ├── services/
 │   ├── weather_service.dart  # Open-Meteo 预报 + 空气质量（并行请求、错误文案归一）
 │   ├── geo_service.dart      # 城市搜索（地理编码）与 IP 定位
+│   ├── native_bridge.dart    # Android 原生能力桥接（MethodChannel：闹钟、常驻通知、小组件、权限与厂商设置）
 │   └── storage.dart          # SharedPreferences 持久化封装（JSON 读写容错）
 ├── state/
 │   ├── app_state.dart        # ChangeNotifier：城市/天气缓存/设置/日程/闹钟/世界时钟
@@ -173,9 +241,30 @@ lib/
 │   └── clock_ticker.dart     # 按整秒对齐的 ClockBuilder
 └── screens/
     ├── home_shell.dart       # 底部导航：天气 / 日历 / 时钟（IndexedStack 保持各页状态）
-    ├── weather/              # weather_page、weather_cards、cities_page、settings_page
+    ├── weather/              # weather_page、weather_cards、cities_page、settings_page、background_guide_page（后台运行保护引导）
     ├── calendar/             # calendar_page、event_editor_sheet
     └── clock/                # clock_page、world_clock_view、stopwatch_view、timer_view、alarm_view
+android/app/src/main/
+├── AndroidManifest.xml       # 权限、AlarmRingActivity、WeatherKeepAliveService、小组件/闹钟/开机/动作接收器
+├── kotlin/com/smartweathertime/smartweathertime/
+│   ├── MainActivity.kt       # FlutterActivity + 注册 MethodChannel
+│   ├── NativeBridge.kt       # 原生桥接实现：状态查询、权限与厂商设置页跳转、小组件固定、渠道分发
+│   ├── NativeStore.kt        # 原生侧持久化（天气载荷、闹钟 JSON、待办操作、服务运行状态）
+│   ├── AlarmScheduler.kt     # AlarmManager.setAlarmClock 调度与取消
+│   ├── AlarmReceiver.kt      # 闹钟触发：计算下次响铃、标记仅一次闹钟、拉起响铃
+│   ├── AlarmRing.kt          # 高优先级全屏通知 + 拉起响铃界面
+│   ├── AlarmRingActivity.kt  # 锁屏/后台全屏响铃界面（铃声循环、震动、稍后提醒/停止）
+│   ├── WeatherNative.kt      # 原生侧 Open-Meteo 刷新（预报 + US AQI）
+│   ├── WeatherUi.kt          # 通知渠道、常驻通知、桌面小组件 RemoteViews
+│   ├── WeatherKeepAliveService.kt # 天气常驻前台服务（10 分钟心跳，25 分钟过期刷新）
+│   ├── WeatherWidgetProvider.kt   # 4×2 桌面小组件
+│   ├── ActionReceiver.kt     # 小组件/通知「刷新」动作
+│   └── BootReceiver.kt       # 开机、时间/时区变化、应用更新后的自动恢复
+└── res/
+    ├── layout/widget_weather.xml     # 小组件布局
+    ├── xml/weather_widget_info.xml   # 小组件元数据（4×2、30 分钟心跳、可缩放）
+    ├── drawable/                     # 小组件/响铃渐变背景、按钮、通知小图标
+    └── values/strings.xml、styles.xml # 小组件描述、AlarmRingTheme
 test/
 ├── helpers.dart              # 示例天气数据、离线 http 客户端、FakeWeatherService / FakeGeoService
 ├── models_test.dart          # 模型序列化、缓存键、闹钟响铃判定
@@ -184,6 +273,8 @@ test/
 ├── lunar_utils_test.dart     # 农历、节气、节日、宜忌
 ├── services_test.dart        # MockClient 驱动的接口解析与容错
 ├── app_state_test.dart       # 状态管理：初始化、城市增删排序、刷新失败回退、日程/闹钟/世界时钟
+├── native_bridge_test.dart   # 原生桥接：平台降级、状态解析、方法与参数透传、闹钟变更解析、异常容错
+├── background_guide_test.dart# 后台运行保护引导页、设置页后台分区、AppState ↔ 原生同步（闹钟载荷、天气载荷、稍后提醒/停止合并）
 └── widget_test.dart          # 组件冒烟：三页渲染、错误态重试、深色主题、新建日程与闹钟
 ```
 
@@ -222,13 +313,17 @@ Open-Meteo 数据采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/
 
 ## ⚠️ 已知限制
 
-- **闹钟仅在应用处于打开状态时生效**：受限于纯 Flutter 跨平台能力与 Web 平台限制，应用退到后台或被关闭后不会响铃（界面内已有提示）。来电/消息等系统级闹钟能力需要接入原生插件（如 Android `AlarmManager`、iOS `UNUserNotificationCenter`）。
+- **闹钟后台响铃仅 Android 支持**：Android 版已接入系统 `AlarmManager`，锁屏、退到后台或划掉界面后仍会响铃（需允许通知，Android 14+ 还需允许全屏提醒；部分厂商系统需按引导页放行自启动 / 电池优化）。Web、iOS 与桌面端仍为纯 Dart 前台闹钟，仅在应用处于打开状态时生效。
+- **天气常驻通知、桌面小组件与 Don't kill my app 引导页仅 Android 生效**：其他平台会自动隐藏相关入口。常驻服务使用 Android 14+ 的 `specialUse` 前台服务类型；若系统清理后台（未放行自启动 / 电池优化），通知与小组件更新可能延迟，直到下次打开应用或系统心跳恢复。
+- **厂商设置页跳转是尽力而为**：不同 ROM 与版本的管理页组件名可能变化，`NativeBridge.openAutoStartSettings()` 依次尝试常见入口，全部失败时退回应用详情页并提示手动路径，同时提供 dontkillmyapp.com 对应厂商说明。
+- **原生后台能力未在真机实测**：当前仓库完成了 `flutter analyze`（0 issues）、全部自动化测试（含原生桥接 Mock、引导页与同步逻辑组件测试）以及 Release APK 构建与 `aapt2` / `apksigner` 产物校验；但受限于开发环境没有 Android 真机或模拟器，AlarmManager 响铃、全屏闹钟界面、常驻通知与桌面小组件的运行时表现未经真机验证，建议安装 APK 后按引导页逐项实测。
+- **APK 使用 debug 签名**：便于直接安装体验，不适合直接上架。
 - **IP 定位为粗略定位**：依赖第三方服务可用性；在部分网络环境（如跨域受限的浏览器或服务限流）下会失败并自动回退到北京，同时以 SnackBar 提示，不会影响其他功能。
 - **逐小时预报最多请求 48 小时、未来 7 天**，缓存 10 分钟后视为过期。
 - 月相采用平均朔望月推算，月龄与真实值存在 ±0.5 天左右的偏差，用于展示名称与照明比例足够。
 - 分钟级降水为 15 分钟粒度的短临预报，与所有短临预报一样存在不确定性，仅供参考。
 - 部分中文城市名由 Open-Meteo 地理编码返回，个别境外城市可能为繁体译名（如「倫敦」）。
-- 当前仓库仅在 Web（Chromium）与自动化测试上完成了完整验证；Android / iOS / 桌面端工程已配置应用名与图标，但未在真机或对应 SDK 上实际打包验证。
+- 当前 Web 端（Chromium）与自动化测试已完成完整回归；iOS / 桌面端工程已配置应用名与图标，但未在对应平台上打包验证。Android 端已完成 APK 构建与静态校验，运行时行为待真机验证。
 - 天气与空气质量数据仅供参考，不构成出行或健康决策的唯一依据。
 
 ---

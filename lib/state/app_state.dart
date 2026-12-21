@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../core/weather_utils.dart';
 import '../models/alarm.dart';
 import '../models/app_settings.dart';
 import '../models/calendar_event.dart';
@@ -9,6 +11,7 @@ import '../models/city.dart';
 import '../models/weather.dart';
 import '../models/world_clock_city.dart';
 import '../services/geo_service.dart';
+import '../services/native_bridge.dart';
 import '../services/storage.dart';
 import '../services/weather_service.dart';
 
@@ -126,6 +129,8 @@ class AppState extends ChangeNotifier {
     _startAutoRefresh();
     // 启动后立即刷新当前城市（有缓存则先展示缓存）。
     refreshSelected(silent: true);
+    // 把已保存的闹钟、常驻服务开关与缓存天气同步给 Android 原生层（系统闹钟 / 常驻通知 / 小组件）。
+    unawaited(pushNativeState());
   }
 
   void _startAutoRefresh() {
@@ -179,6 +184,7 @@ class AppState extends ChangeNotifier {
       _refreshedThisSession.add(key);
       _errors.remove(key);
       await _saveWeatherCache();
+      if (selectedCity?.key == key) unawaited(_pushNativeWeather(city));
     } on WeatherException catch (e) {
       _errors[key] = e.message;
     } catch (_) {
@@ -200,6 +206,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     await _storage.writeJson(Storage.kSelectedCity, selectedCityIndex);
     await refreshCity(cities[index], silent: true);
+    unawaited(_pushNativeWeather(cities[index]));
   }
 
   Future<void> addCity(City city, {bool select = true}) async {
@@ -275,6 +282,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     final city = selectedCity;
     if (city != null) await refreshCity(city, silent: true);
+    unawaited(_pushNativeWeather());
   }
 
   Future<void> reorderCities(int oldIndex, int newIndex) async {
@@ -315,6 +323,10 @@ class AppState extends ChangeNotifier {
     settings = next;
     notifyListeners();
     await _storage.writeJson(Storage.kSettings, settings.toJson());
+    // 单位变化会影响通知 / 小组件里的温度展示；常驻服务开关同步启停前台服务。
+    // 原生同步不阻塞界面：即使系统暂时无响应，设置本身也已保存并生效。
+    unawaited(_pushNativeWeather());
+    unawaited(NativeBridge.setBackgroundService(next.backgroundService));
   }
 
   Future<void> toggleSection(String id) async {
@@ -401,6 +413,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> _saveAlarms() async {
     await _storage.writeJson(Storage.kAlarms, alarms.map((e) => e.toJson()).toList());
+    unawaited(_pushNativeAlarms());
   }
 
   // ---------------------------------------------------------------------------
@@ -424,6 +437,111 @@ class AppState extends ChangeNotifier {
 
   Future<void> _saveWorldClocks() async {
     await _storage.writeJson(Storage.kWorldClocks, worldClocks.map((e) => e.toJson()).toList());
+  }
+
+  // ---------------------------------------------------------------------------
+  // Android 原生协同：系统闹钟、天气常驻通知与桌面小组件
+  // ---------------------------------------------------------------------------
+
+  /// 把当前状态完整推送给原生层：闹钟调度、常驻服务开关、当前城市天气。
+  Future<void> pushNativeState() async {
+    if (!NativeBridge.supported) return;
+    await _pushNativeAlarms();
+    await NativeBridge.setBackgroundService(settings.backgroundService);
+    await _pushNativeWeather();
+  }
+
+  /// 应用回到前台时调用：合并原生响铃界面里的「停止 / 稍后提醒」操作，再重新同步。
+  Future<void> syncWithNativeOnResume() async {
+    if (!NativeBridge.supported) return;
+    final ops = await NativeBridge.consumeAlarmChanges();
+    if (ops.isNotEmpty) {
+      var changed = false;
+      for (final op in ops) {
+        final id = op['id']?.toString();
+        if (id == null) continue;
+        final i = alarms.indexWhere((a) => a.id == id);
+        if (i < 0) continue;
+        final a = alarms[i];
+        final kind = op['op']?.toString();
+        if (kind == 'snooze') {
+          final ms = (op['until'] as num?)?.toInt();
+          if (ms == null) continue;
+          alarms[i] = a.copyWith(
+            enabled: a.isOnce ? false : a.enabled,
+            snoozeUntil: DateTime.fromMillisecondsSinceEpoch(ms),
+          );
+          changed = true;
+        } else if (kind == 'stop') {
+          alarms[i] = a.copyWith(enabled: a.isOnce ? false : a.enabled, clearSnooze: true);
+          changed = true;
+        }
+      }
+      if (changed) {
+        notifyListeners();
+        await _storage.writeJson(Storage.kAlarms, alarms.map((e) => e.toJson()).toList());
+      }
+    }
+    await pushNativeState();
+  }
+
+  Future<void> _pushNativeAlarms() async {
+    if (!NativeBridge.supported) return;
+    try {
+      final payload = alarms
+          .map((a) => {
+                'id': a.id,
+                'hour': a.hour,
+                'minute': a.minute,
+                'label': a.label,
+                'enabled': a.enabled,
+                'repeatDays': a.repeatDays.toList()..sort(),
+                'snoozeUntil': a.snoozeUntil?.millisecondsSinceEpoch,
+                'isOnce': a.isOnce,
+              })
+          .toList();
+      await NativeBridge.syncAlarms(jsonEncode(payload));
+    } catch (_) {
+      // 原生同步失败不影响本地闹钟数据。
+    }
+  }
+
+  Future<void> _pushNativeWeather([City? city]) async {
+    if (!NativeBridge.supported) return;
+    try {
+      await _sendNativeWeather(city);
+    } catch (_) {
+      // 原生同步失败不影响本地天气展示。
+    }
+  }
+
+  Future<void> _sendNativeWeather(City? city) async {
+    final c = city ?? selectedCity;
+    if (c == null) return;
+    final w = _weather[c.key];
+    if (w == null) return;
+    final cur = w.current;
+    final today = w.today;
+    final aqi = w.air?.usAqi;
+    final minutely = w.upcomingMinutely();
+    final payload = <String, dynamic>{
+      'cityName': c.name,
+      'latitude': c.latitude,
+      'longitude': c.longitude,
+      'temp': cur.temp,
+      'apparent': cur.apparentTemp,
+      'weatherCode': cur.weatherCode,
+      'isDay': cur.isDay,
+      'label': weatherCodeLabel(cur.weatherCode),
+      'hi': today?.tempMax,
+      'lo': today?.tempMin,
+      'aqi': aqi,
+      'summary': w.minutely.isEmpty ? '' : WeatherUtils.nowcastSummary(minutely),
+      'tempUnit': settings.tempUnit.name,
+      'windUnit': settings.windUnit.name,
+      'updatedAt': w.fetchedAt.millisecondsSinceEpoch,
+    };
+    await NativeBridge.setWeather(jsonEncode(payload));
   }
 }
 

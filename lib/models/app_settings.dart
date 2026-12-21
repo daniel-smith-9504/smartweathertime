@@ -50,6 +50,7 @@ class AppSettings {
     this.timeFormat24 = true,
     this.themeMode = AppThemeMode.system,
     this.hiddenSections = const <String>{},
+    this.backgroundService = true,
   });
 
   final TempUnit tempUnit;
@@ -58,6 +59,9 @@ class AppSettings {
   final bool timeFormat24;
   final AppThemeMode themeMode;
   final Set<String> hiddenSections;
+
+  /// Android：是否开启天气常驻通知（前台服务），并让后台小组件与闹钟保持调度。
+  final bool backgroundService;
 
   bool isSectionVisible(String id) => !hiddenSections.contains(id);
 
@@ -68,6 +72,7 @@ class AppSettings {
     bool? timeFormat24,
     AppThemeMode? themeMode,
     Set<String>? hiddenSections,
+    bool? backgroundService,
   }) =>
       AppSettings(
         tempUnit: tempUnit ?? this.tempUnit,
@@ -76,6 +81,7 @@ class AppSettings {
         timeFormat24: timeFormat24 ?? this.timeFormat24,
         themeMode: themeMode ?? this.themeMode,
         hiddenSections: hiddenSections ?? this.hiddenSections,
+        backgroundService: backgroundService ?? this.backgroundService,
       );
 
   Map<String, dynamic> toJson() => {
@@ -85,6 +91,7 @@ class AppSettings {
         'timeFormat24': timeFormat24,
         'themeMode': themeMode.name,
         'hiddenSections': hiddenSections.toList(),
+        'backgroundService': backgroundService,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> j) => AppSettings(
@@ -96,5 +103,6 @@ class AppSettings {
         themeMode:
             AppThemeMode.values.firstWhere((e) => e.name == j['themeMode'], orElse: () => AppThemeMode.system),
         hiddenSections: ((j['hiddenSections'] as List?) ?? []).map((e) => e.toString()).toSet(),
+        backgroundService: j['backgroundService'] as bool? ?? true,
       );
 }

@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/alarm.dart';
+import '../../services/native_bridge.dart';
 import '../../state/app_scope.dart';
 import '../../widgets/common.dart';
+import '../weather/background_guide_page.dart';
 
 /// 闹钟列表：添加 / 编辑 / 开关 / 删除；响铃逻辑由 [ClockPage] 统一检查。
 class AlarmView extends StatelessWidget {
@@ -20,7 +22,7 @@ class AlarmView extends StatelessWidget {
       children: [
         // 提示条
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          padding: EdgeInsets.fromLTRB(14, 8, NativeBridge.supported ? 6 : 14, 8),
           decoration: BoxDecoration(
             color: scheme.primary.withValues(alpha: 0.09),
             borderRadius: BorderRadius.circular(16),
@@ -31,10 +33,22 @@ class AlarmView extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '闹钟在应用打开期间准时响铃，支持「仅一次」与按星期重复。',
+                  NativeBridge.supported
+                      ? '已接入系统闹钟：锁屏、退到后台或划掉应用后也会准时响铃。建议完成「后台运行保护」，避免闹钟被系统省电策略清理。'
+                      : '闹钟在应用打开期间准时响铃，支持「仅一次」与按星期重复。',
                   style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant, height: 1.4, fontWeight: FontWeight.w500),
                 ),
               ),
+              if (NativeBridge.supported)
+                TextButton(
+                  onPressed: () => openBackgroundGuide(context),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(0, 32),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text('去设置', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                ),
             ],
           ),
         ),

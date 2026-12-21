@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,8 +17,45 @@ void main() {
     tzdata.initializeTimeZones();
   });
 
+  const nativeChannel = MethodChannel('com.smartweathertime/native');
+
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    // 测试环境默认平台是 Android，AppState 会通过原生通道同步闹钟/天气/常驻服务；
+    // 这里模拟一个“原生端已收到并应答”的宿主，避免真实的平台消息在 fake async 里永远等待。
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(nativeChannel, (call) async {
+      switch (call.method) {
+        case 'getStatus':
+          return <String, dynamic>{
+            'sdkInt': 35,
+            'manufacturer': 'Xiaomi',
+            'brand': 'Redmi',
+            'model': 'Test',
+            'vendorSlug': 'xiaomi',
+            'vendorName': '小米 / 红米',
+            'notificationsEnabled': true,
+            'exactAlarmAllowed': true,
+            'canUseFullScreenIntent': true,
+            'ignoringBatteryOptimizations': true,
+            'serviceRunning': true,
+            'serviceEnabled': true,
+            'widgetPinSupported': true,
+          };
+        case 'requestNotificationPermission':
+          return true;
+        case 'requestPinWidget':
+        case 'openAutoStartSettings':
+          return false;
+        case 'consumeAlarmChanges':
+          return '[]';
+        default:
+          return true;
+      }
+    });
+  });
+
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(nativeChannel, null);
   });
 
   /// 以手机尺寸（430×932 逻辑像素）启动完整应用，并等待首帧与后台刷新完成。

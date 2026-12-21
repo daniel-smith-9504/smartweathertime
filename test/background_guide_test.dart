@@ -36,6 +36,7 @@ void main() {
       'notificationsEnabled': true,
       'exactAlarmAllowed': true,
       'canUseFullScreenIntent': true,
+      'overlayAllowed': true,
       'ignoringBatteryOptimizations': true,
       'serviceRunning': true,
       'serviceEnabled': true,
@@ -236,8 +237,8 @@ void main() {
   });
 
   testWidgets('后台运行保护页：展示 OEM 步骤与状态，按钮触发原生调用', (tester) async {
-    // 用足够高的视口，让 5 个步骤卡片与机制说明一次性构建出来。
-    await pumpPage(tester, const BackgroundGuidePage(), height: 3200);
+    // 用足够高的视口，让 6 个步骤卡片与机制说明一次性构建出来。
+    await pumpPage(tester, const BackgroundGuidePage(), height: 3900);
 
     expect(find.text('后台运行保护'), findsOneWidget);
     expect(find.text('让闹钟与天气通知不被系统清理'), findsOneWidget);
@@ -245,11 +246,13 @@ void main() {
     expect(find.text('忽略电池优化'), findsWidgets); // 步骤标题 + 按钮
     expect(find.text('允许自启动与后台运行'), findsOneWidget);
     expect(find.text('允许全屏闹钟提醒'), findsOneWidget);
+    expect(find.text('允许后台弹出界面（显示在其他应用上层）'), findsOneWidget);
     expect(find.text('在最近任务界面加锁'), findsOneWidget);
     expect(find.textContaining('小米 / 红米（MIUI · HyperOS）'), findsOneWidget);
     expect(find.textContaining('省电策略'), findsWidgets);
-    // 通知 / 电池优化 / 全屏提醒三项均已是「已完成」，自启动与加锁为手动确认项
-    expect(find.text('已完成'), findsNWidgets(3));
+    // 通知 / 电池优化 / 全屏提醒 / 后台弹出界面四项均已是「已完成」，自启动与加锁为手动确认项
+    expect(find.text('已完成'), findsNWidgets(4));
+    expect(find.text('已允许，到点会直接弹出全屏界面'), findsOneWidget);
     expect(find.text('已允许通知'), findsOneWidget);
     expect(find.text('已忽略电池优化'), findsOneWidget);
     expect(find.text('系统级闹钟 AlarmManager'), findsOneWidget);
@@ -279,16 +282,27 @@ void main() {
       'notificationsEnabled': false,
       'ignoringBatteryOptimizations': false,
       'canUseFullScreenIntent': false,
+      'overlayAllowed': false,
       'vendorSlug': '',
       'vendorName': 'Android',
     };
-    await pumpPage(tester, const BackgroundGuidePage(), height: 3200);
+    await pumpPage(tester, const BackgroundGuidePage(), height: 3600);
     expect(find.text('尚未允许通知'), findsOneWidget);
     expect(find.text('仍受电池优化限制'), findsOneWidget);
     expect(find.text('尚未允许全屏提醒（锁屏时可能只显示通知）'), findsOneWidget);
+    expect(find.text('允许后台弹出界面（显示在其他应用上层）'), findsOneWidget);
+    expect(find.text('未允许，亮屏时可能只弹出通知'), findsOneWidget);
     expect(find.textContaining('Android 通用步骤'), findsOneWidget);
     expect(find.text('已完成'), findsNothing);
-    expect(find.text('待设置'), findsNWidgets(3));
+    expect(find.text('待设置'), findsNWidgets(4));
+
+    // 后台弹出界面：跳转系统「显示在其他应用上层」授权页
+    await tester.ensureVisible(find.widgetWithText(OutlinedButton, '后台弹出界面设置'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(OutlinedButton, '后台弹出界面设置'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(calls.any((c) => c.method == 'openOverlaySettings'), isTrue);
 
     // 允许通知：原生返回 true → 不跳系统设置页
     await tester.tap(find.widgetWithText(FilledButton, '允许通知'));
@@ -315,6 +329,8 @@ void main() {
     expect(find.text('通知权限'), findsOneWidget);
     expect(find.text('电池优化'), findsOneWidget);
     expect(find.text('系统闹钟与全屏提醒'), findsOneWidget);
+    expect(find.text('后台弹出界面'), findsOneWidget);
+    expect(find.textContaining('闹钟 / 计时器 / 日程提醒到点直接弹出全屏界面'), findsOneWidget);
     expect(find.text('自启动 / 后台运行'), findsOneWidget);
     expect(find.text('桌面小组件'), findsOneWidget);
     expect(find.text('常驻服务状态'), findsOneWidget);
@@ -383,6 +399,21 @@ void main() {
     expect(payload['api'], 'wttrIn');
     expect(payload['sourceLabel'], 'wttr.in');
 
+    // 定位方式：默认优先系统定位；开关可切回 IP 粗略定位
+    await tester.scrollUntilVisible(find.text('优先使用系统定位（更准确）'), 250, scrollable: scrollable);
+    await tester.pump();
+    expect(state.settings.preciseLocation, isTrue);
+    final preciseRow = find.ancestor(of: find.text('优先使用系统定位（更准确）'), matching: find.byType(Row)).first;
+    final preciseSwitch = find.descendant(of: preciseRow, matching: find.byType(Switch));
+    expect(preciseSwitch, findsOneWidget);
+    await tester.tap(preciseSwitch);
+    await tester.pump();
+    expect(state.settings.preciseLocation, isFalse);
+    expect(state.settings.toJson()['preciseLocation'], isFalse);
+    await tester.tap(preciseSwitch);
+    await tester.pump();
+    expect(state.settings.preciseLocation, isTrue);
+
     // 切换 IP 定位服务为 GeoJS
     await tester.scrollUntilVisible(find.text('GeoJS'), 200, scrollable: scrollable);
     await tester.pump();
@@ -401,9 +432,9 @@ void main() {
     await tester.scrollUntilVisible(find.text('数据与隐私'), 300, scrollable: scrollable);
     await tester.pump();
     expect(find.textContaining('当前使用 wttr.in'), findsOneWidget);
-    expect(find.textContaining('当前使用 GeoJS'), findsOneWidget);
-    await tester.scrollUntilVisible(find.textContaining('版本 1.2.0'), 300, scrollable: scrollable);
-    expect(find.textContaining('版本 1.2.0'), findsOneWidget);
+    expect(find.textContaining('GeoJS 通过 IP 粗略定位'), findsOneWidget);
+    await tester.scrollUntilVisible(find.textContaining('版本 1.4.0'), 300, scrollable: scrollable);
+    expect(find.textContaining('版本 1.4.0'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

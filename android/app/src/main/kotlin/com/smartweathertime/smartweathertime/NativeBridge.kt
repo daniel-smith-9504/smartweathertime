@@ -56,6 +56,10 @@ object NativeBridge {
                 openFullScreenIntentSettings(activity)
                 result.success(true)
             }
+            "openOverlaySettings" -> {
+                openOverlaySettings(activity)
+                result.success(true)
+            }
             "openAutoStartSettings" -> result.success(openAutoStart(activity))
             "openAppDetailsSettings" -> {
                 openAppDetails(activity)
@@ -76,6 +80,24 @@ object NativeBridge {
                 AlarmScheduler.sync(c, json)
                 result.success(true)
             }
+            "syncEventReminders" -> {
+                val json = call.argument<String>("events") ?: "[]"
+                ReminderScheduler.syncEvents(c, json)
+                result.success(true)
+            }
+            "scheduleTimer" -> {
+                val id = call.argument<String>("id") ?: "timer"
+                val endAt = (call.argument<Number>("endAt"))?.toLong() ?: 0L
+                val label = call.argument<String>("label") ?: ""
+                val totalSeconds = (call.argument<Number>("totalSeconds"))?.toInt() ?: 0
+                ReminderScheduler.scheduleTimer(c, id, endAt, label, totalSeconds)
+                result.success(true)
+            }
+            "cancelTimer" -> {
+                ReminderScheduler.cancelTimer(c)
+                result.success(true)
+            }
+            "getTimer" -> result.success(ReminderScheduler.timerSnapshot(c))
             "setWeather" -> {
                 val json = call.argument<String>("weather") ?: ""
                 val obj = try {
@@ -167,6 +189,7 @@ object NativeBridge {
             "notificationsEnabled" to notifEnabled,
             "exactAlarmAllowed" to exact,
             "canUseFullScreenIntent" to fsi,
+            "overlayAllowed" to overlayAllowed(c),
             "ignoringBatteryOptimizations" to ignoring,
             "serviceRunning" to NativeStore.serviceRunning(c),
             "serviceEnabled" to NativeStore.serviceEnabled(c),
@@ -274,6 +297,27 @@ object NativeBridge {
             }
         } catch (_: Exception) {
             openNotificationSettings(activity)
+        }
+    }
+
+    private fun overlayAllowed(c: Context): Boolean = try {
+        if (Build.VERSION.SDK_INT >= 23) Settings.canDrawOverlays(c) else true
+    } catch (_: Exception) {
+        false
+    }
+
+    /** 打开「显示在其他应用上层 / 后台弹出界面」授权页：允许后应用在后台也能直接弹出全屏提醒界面。 */
+    private fun openOverlaySettings(activity: Activity) {
+        try {
+            if (Build.VERSION.SDK_INT >= 23) {
+                activity.startActivity(
+                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${activity.packageName}")),
+                )
+            } else {
+                openAppDetails(activity)
+            }
+        } catch (_: Exception) {
+            openAppDetails(activity)
         }
     }
 

@@ -18,6 +18,10 @@ class BootReceiver : BroadcastReceiver() {
         } catch (_: Exception) {
         }
         try {
+            ReminderScheduler.restore(ctx)
+        } catch (_: Exception) {
+        }
+        try {
             WeatherUi.ensureChannels(ctx)
             if (NativeStore.serviceEnabled(ctx)) WeatherKeepAliveService.start(ctx)
             WeatherUi.updateWidgets(ctx)

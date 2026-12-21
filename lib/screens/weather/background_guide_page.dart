@@ -88,7 +88,7 @@ VendorGuide vendorGuideFor(String slug, String vendorName) {
   }
 }
 
-/// 后台运行保护引导页：把「允许通知 → 忽略电池优化 → 允许自启动 → 允许全屏提醒 → 最近任务加锁」
+/// 后台运行保护引导页：把「允许通知 → 忽略电池优化 → 允许自启动 → 允许全屏提醒 → 允许后台弹出界面 → 最近任务加锁」
 /// 串成可操作的清单，并给出对应厂商的手动路径与 Don't kill my app 链接。
 class BackgroundGuidePage extends StatefulWidget {
   const BackgroundGuidePage({super.key});
@@ -374,6 +374,30 @@ class _BackgroundGuidePageState extends State<BackgroundGuidePage> with WidgetsB
             // ---------------- 步骤 5 ----------------
             _StepCard(
               index: 5,
+              icon: Icons.layers_rounded,
+              title: '允许后台弹出界面（显示在其他应用上层）',
+              description: 'Android 10 起系统限制应用在后台直接弹出界面：到点的闹钟、计时器与日程提醒如果只弹通知、不自动全屏弹出，大多是缺少这一项。允许后，亮屏状态下也会直接弹出全屏响铃界面，无需再点通知。',
+              ok: status?.overlayAllowed,
+              okText: '已允许，到点会直接弹出全屏界面',
+              badText: '未允许，亮屏时可能只弹出通知',
+              children: [
+                OutlinedButton.icon(
+                  onPressed: _busy
+                      ? null
+                      : () => _run(() async {
+                            await NativeBridge.openOverlaySettings();
+                            _snack('请允许晴时「显示在其他应用上层 / 后台弹出界面」，返回后自动检测状态');
+                          }),
+                  icon: const Icon(Icons.open_in_new_rounded, size: 17),
+                  label: const Text('后台弹出界面设置'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+
+            // ---------------- 步骤 6 ----------------
+            _StepCard(
+              index: 6,
               icon: Icons.lock_clock_rounded,
               title: '在最近任务界面加锁',
               description: '打开多任务界面，下滑或长按晴时卡片点击「锁定 / 加锁」（不同品牌图标位置不同）。加锁后一键清理不会关闭晴时，天气通知与已排程的系统闹钟都会继续保留。',
@@ -394,7 +418,7 @@ class _BackgroundGuidePageState extends State<BackgroundGuidePage> with WidgetsB
                 _MechanismRow(
                   icon: Icons.alarm_on_rounded,
                   title: '系统级闹钟 AlarmManager',
-                  detail: '使用 setAlarmClock 向系统登记闹钟：精确到秒、在 Doze 深度省电模式下也会触发，系统重启或应用更新后自动恢复。到点由原生响铃界面播放系统闹钟铃声并震动，不依赖 Flutter 引擎。',
+                  detail: '闹钟、计时器与日程提醒都通过 setAlarmClock 向系统登记：精确到秒、在 Doze 深度省电模式下也会触发，系统重启或应用更新后自动恢复。到点直接拉起原生全屏提醒界面并播放系统闹钟铃声、震动（不会只留一条通知让用户自己点开），不依赖 Flutter 引擎。',
                 ),
                 SizedBox(height: 12),
                 _MechanismRow(

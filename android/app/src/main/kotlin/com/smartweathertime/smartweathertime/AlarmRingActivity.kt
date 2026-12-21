@@ -24,13 +24,17 @@ import android.widget.TextView
 import org.json.JSONObject
 
 /**
- * 闹钟响铃界面：可在锁屏上直接显示并点亮屏幕，循环播放系统闹钟铃声并震动。
- * 由 [AlarmRing] 通过全屏 Intent 通知或直接启动；不依赖 Flutter 引擎，应用被杀后仍可响铃。
+ * 全屏到点提醒界面（闹钟 / 计时器 / 日程提醒）：可在锁屏上直接显示并点亮屏幕，循环播放系统闹钟铃声并震动。
+ * 由 [AlarmRing] 通过全屏 Intent 通知 + 主动 startActivity 直接拉起；不依赖 Flutter 引擎，应用被杀后仍可弹出。
  */
 class AlarmRingActivity : Activity() {
     private var ringtone: Ringtone? = null
     private var vibrator: Vibrator? = null
     private var alarmId: String = ""
+    private var kind: String = AlarmRing.KIND_ALARM
+    private var timeText: String = "--:--"
+    private var titleText: String = ""
+    private var detailText: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,17 +51,19 @@ class AlarmRingActivity : Activity() {
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
+        kind = intent.getStringExtra("kind") ?: AlarmRing.KIND_ALARM
         alarmId = intent.getStringExtra("alarm_id") ?: ""
-        val timeText = intent.getStringExtra("time") ?: "--:--"
-        val label = intent.getStringExtra("label") ?: ""
-        buildUi(timeText, label)
+        timeText = intent.getStringExtra("time") ?: "--:--"
+        titleText = intent.getStringExtra("label") ?: ""
+        detailText = intent.getStringExtra("detail") ?: ""
+        buildUi()
         startRinging()
         AlarmRing.clearNotification(applicationContext)
     }
 
     private fun dp(v: Int): Int = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
 
-    private fun buildUi(timeText: String, label: String) {
+    private fun buildUi() {
         val root = FrameLayout(this)
         root.setBackgroundResource(R.drawable.ring_bg)
 
@@ -80,10 +86,18 @@ class AlarmRingActivity : Activity() {
             return tv
         }
 
-        col.addView(textView("⏰  晴时闹钟", 15f, 0xFFB9D4F5.toInt(), true))
-        col.addView(textView(timeText, 74f, Color.WHITE, true, topDp = 8))
-        if (label.isNotBlank()) {
-            col.addView(textView(label, 22f, Color.WHITE, true, topDp = 6))
+        val header = when (kind) {
+            AlarmRing.KIND_TIMER -> "⏳  晴时计时器"
+            AlarmRing.KIND_EVENT -> "📅  晴时日程提醒"
+            else -> "⏰  晴时闹钟"
+        }
+        col.addView(textView(header, 15f, 0xFFB9D4F5.toInt(), true))
+        col.addView(textView(timeText, if (kind == AlarmRing.KIND_EVENT) 64f else 74f, Color.WHITE, true, topDp = 8))
+        if (titleText.isNotBlank()) {
+            col.addView(textView(titleText, 22f, Color.WHITE, true, topDp = 6))
+        }
+        if (detailText.isNotBlank()) {
+            col.addView(textView(detailText, 15f, 0xFFD7E6FA.toInt(), false, topDp = 8))
         }
         col.addView(textView("选择「停止」结束响铃，或稍后 5 分钟再次提醒", 13f, 0xFFB9D4F5.toInt(), false, topDp = 14))
 
@@ -172,9 +186,14 @@ class AlarmRingActivity : Activity() {
         vibrator = null
     }
 
-    /** 稍后提醒：5 分钟后再次触发；仅一次的闹钟不恢复主开关，避免次日重复响铃。 */
+    /** 稍后提醒：5 分钟后再次触发。闹钟走原有 snoozeUntil 机制；计时器 / 日程登记一条临时提醒。 */
     private fun snooze() {
         val ctx = applicationContext
+        if (kind != AlarmRing.KIND_ALARM) {
+            ReminderScheduler.scheduleSnooze(ctx, kind, alarmId, timeText, titleText, detailText)
+            finishByUser()
+            return
+        }
         val until = System.currentTimeMillis() + 5 * 60 * 1000L
         val alarm = NativeStore.findAlarm(ctx, alarmId)
         if (alarm != null) {
@@ -191,16 +210,18 @@ class AlarmRingActivity : Activity() {
 
     private fun stop() {
         val ctx = applicationContext
-        val alarm = NativeStore.findAlarm(ctx, alarmId)
-        if (alarm != null) {
-            val updated = JSONObject(alarm.toString())
-            val hasRepeat = (updated.optJSONArray("repeatDays")?.length() ?: 0) > 0
-            if (!hasRepeat) updated.put("enabled", false)
-            updated.put("snoozeUntil", JSONObject.NULL)
-            NativeStore.updateAlarm(ctx, updated)
+        if (kind == AlarmRing.KIND_ALARM) {
+            val alarm = NativeStore.findAlarm(ctx, alarmId)
+            if (alarm != null) {
+                val updated = JSONObject(alarm.toString())
+                val hasRepeat = (updated.optJSONArray("repeatDays")?.length() ?: 0) > 0
+                if (!hasRepeat) updated.put("enabled", false)
+                updated.put("snoozeUntil", JSONObject.NULL)
+                NativeStore.updateAlarm(ctx, updated)
+            }
+            NativeStore.addOp(ctx, JSONObject().put("id", alarmId).put("op", "stop"))
+            AlarmScheduler.scheduleAll(ctx)
         }
-        NativeStore.addOp(ctx, JSONObject().put("id", alarmId).put("op", "stop"))
-        AlarmScheduler.scheduleAll(ctx)
         finishByUser()
     }
 

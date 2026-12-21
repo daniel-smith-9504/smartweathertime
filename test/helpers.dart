@@ -155,6 +155,11 @@ class FakeGeoService extends GeoService {
   City? location;
   List<City> searchResults;
 
+  /// 系统定位返回的城市；为空时沿用 [location]。设置 [deviceError] 可模拟定位失败。
+  City? deviceCity;
+  String? deviceError;
+  int deviceCalls = 0;
+
   /// 最近一次 ipLocation 调用时生效的定位服务。
   IpGeoProvider? lastProvider;
 
@@ -162,6 +167,17 @@ class FakeGeoService extends GeoService {
   Future<City?> ipLocation() async {
     lastProvider = ipProvider;
     return location;
+  }
+
+  @override
+  Future<City?> deviceLocation() async {
+    deviceCalls++;
+    if (deviceError != null) {
+      lastError = deviceError;
+      return null;
+    }
+    lastError = null;
+    return deviceCity ?? location;
   }
 
   @override

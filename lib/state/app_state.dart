@@ -230,14 +230,32 @@ class AppState extends ChangeNotifier {
   }
 
   /// 添加或更新“我的位置”（IP 定位）。
+  /// 最近一次「使用我的位置」失败的原因（可直接展示给用户，例如未授予定位权限）。
+  String? lastLocateError;
+
   Future<City?> addCurrentLocation() async {
+    lastLocateError = null;
     City? located;
-    try {
-      located = await _geoService.ipLocation();
-    } catch (_) {
-      located = null;
+    if (settings.preciseLocation) {
+      // 系统定位（GPS / 网络位置）：精确到区县，首次会弹出系统定位授权。
+      try {
+        located = await _geoService.deviceLocation();
+      } catch (_) {
+        located = null;
+      }
+      if (located == null) {
+        lastLocateError = _geoService.lastError;
+        return null;
+      }
+    } else {
+      // IP 粗略定位：只请求用户选中的那个服务，失败直接提示、不回退其他服务。
+      try {
+        located = await _geoService.ipLocation();
+      } catch (_) {
+        located = null;
+      }
+      if (located == null) return null;
     }
-    if (located == null) return null;
     final existingIndex = cities.indexWhere((c) => c.isCurrentLocation);
     if (existingIndex >= 0) {
       final old = cities[existingIndex];
@@ -401,6 +419,34 @@ class AppState extends ChangeNotifier {
 
   Future<void> _saveEvents() async {
     await _storage.writeJson(Storage.kEvents, events.map((e) => e.toJson()).toList());
+    // 日程提醒与变更同步：新增 / 修改 / 删除后立即重新登记原生全屏提醒。
+    unawaited(_pushEventReminders());
+  }
+
+  /// 把「带提醒且尚未到点」的日程同步给 Android 原生调度：到点直接弹出全屏提醒并响铃。
+  Future<void> _pushEventReminders() async {
+    if (!NativeBridge.supported) return;
+    try {
+      final now = DateTime.now();
+      final payload = <Map<String, dynamic>>[];
+      for (final e in events) {
+        final at = e.remindAt;
+        if (at == null || !at.isAfter(now)) continue;
+        final detail = [e.timeLabel, if (e.note.isNotEmpty) e.note].join(' · ');
+        payload.add({
+          'id': e.id,
+          'title': e.title,
+          'date': e.date,
+          'timeLabel': e.timeLabel,
+          'triggerAt': at.millisecondsSinceEpoch,
+          'detail': detail,
+          'remindLabel': eventRemindLabel(e.remindBefore),
+        });
+      }
+      await NativeBridge.syncEventReminders(jsonEncode(payload));
+    } catch (_) {
+      // 原生同步失败不影响本地日程数据
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -461,6 +507,7 @@ class AppState extends ChangeNotifier {
   Future<void> pushNativeState() async {
     if (!NativeBridge.supported) return;
     await _pushNativeAlarms();
+    await _pushEventReminders();
     await NativeBridge.setBackgroundService(settings.backgroundService);
     await _pushNativeWeather();
   }

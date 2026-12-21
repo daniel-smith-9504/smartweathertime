@@ -6,6 +6,9 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smartweathertime/models/app_settings.dart';
+import 'package:smartweathertime/services/native_bridge.dart';
+import 'package:smartweathertime/models/calendar_event.dart';
+import 'package:smartweathertime/models/city.dart';
 import 'package:smartweathertime/models/data_sources.dart';
 import 'package:smartweathertime/models/weather.dart';
 import 'package:smartweathertime/services/geo_service.dart';
@@ -712,9 +715,26 @@ void main() {
       expect(service.lastApi, WeatherApi.openMeteo);
       expect(service.lastTimezone, 'Asia/Shanghai', reason: '拉取天气时应把城市时区一并传给服务');
 
-      await state.updateSettings(state.settings.copyWith(geoProvider: IpGeoProvider.ipSb));
+      // 关闭「优先使用系统定位」后，定位走所选的 IP 服务。
+      await state.updateSettings(state.settings.copyWith(geoProvider: IpGeoProvider.ipSb, preciseLocation: false));
       await state.addCurrentLocation();
       expect(geo.lastProvider, IpGeoProvider.ipSb);
+      expect(geo.deviceCalls, 0);
+
+      // 开启「优先使用系统定位」后，定位走系统 GPS / 网络位置（精确到区县）。
+      const huozhou = City(name: '霍州', admin1: '山西', country: '中国', latitude: 36.57556, longitude: 111.71861, timezone: 'Asia/Shanghai', isCurrentLocation: true);
+      geo.deviceCity = huozhou;
+      await state.updateSettings(state.settings.copyWith(preciseLocation: true));
+      final located = await state.addCurrentLocation();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(geo.deviceCalls, 1);
+      expect(located?.name, '霍州');
+      expect(state.cities.where((c) => c.isCurrentLocation).single.name, '霍州');
+
+      // 系统定位被拒绝时返回 null，并把可读原因留给界面提示。
+      geo.deviceError = '未授予定位权限，无法获取当前位置';
+      expect(await state.addCurrentLocation(), isNull);
+      expect(state.lastLocateError, '未授予定位权限，无法获取当前位置');
 
       // 切换天气接口后应立刻用新接口重新拉取已添加的城市。
       service.calls = 0;
@@ -991,6 +1011,346 @@ void main() {
       final legacy = AppSettings.fromJson(const {'tempUnit': 'celsius'});
       expect(legacy.weatherApi, WeatherApi.openMeteo);
       expect(legacy.geoProvider, IpGeoProvider.ipwhois);
+      expect(legacy.preciseLocation, isTrue, reason: '默认优先使用系统定位');
+      expect(AppSettings.fromJson(s.copyWith(preciseLocation: false).toJson()).preciseLocation, isFalse);
+    });
+  });
+
+  group('系统定位与中文城市搜索（v1.3.0）', () {
+    Map<String, dynamic> openMeteoHuozhou() => {
+          'results': [
+            {
+              'id': 1806624,
+              'name': 'Huozhou',
+              'latitude': 36.57556,
+              'longitude': 111.71861,
+              'timezone': 'Asia/Shanghai',
+              'country': '中国',
+              'admin1': '山西',
+              'admin2': '临汾市',
+            },
+            {
+              'id': 8368839,
+              'name': '获州',
+              'latitude': 29.66494,
+              'longitude': 119.60724,
+              'timezone': 'Asia/Shanghai',
+              'country': '中国',
+              'admin1': '浙江',
+            },
+          ],
+        };
+
+    test('搜索「霍州」：Open-Meteo 直接搜不到时转拼音重试，并用中文名展示', () async {
+      final names = <String>[];
+      final client = MockClient((req) async {
+        final name = req.url.queryParameters['name'] ?? '';
+        names.add(name);
+        if (name == '霍州') return jsonResponse({'generationtime_ms': 0.1});
+        if (name == 'huozhou') return jsonResponse(openMeteoHuozhou());
+        return jsonResponse({});
+      });
+      final cities = await GeoService(client: client).search('霍州');
+      expect(names, ['霍州', 'huozhou']);
+      expect(cities, isNotEmpty);
+      expect(cities.first.name, '霍州');
+      expect(cities.first.admin1, '山西');
+      expect(cities.first.country, '中国');
+      expect(cities.first.latitude, closeTo(36.57556, 1e-9));
+      expect(cities.first.longitude, closeTo(111.71861, 1e-9));
+      expect(cities.first.timezone, 'Asia/Shanghai');
+      expect(cities.first.isCurrentLocation, isFalse);
+    });
+
+    test('搜索「霍州市」：去掉行政后缀再转拼音', () async {
+      final names = <String>[];
+      final client = MockClient((req) async {
+        final name = req.url.queryParameters['name'] ?? '';
+        names.add(name);
+        return name == 'huozhou' ? jsonResponse(openMeteoHuozhou()) : jsonResponse({});
+      });
+      final cities = await GeoService(client: client).search('霍州市');
+      expect(names, ['霍州市', 'huozhou']);
+      expect(cities.first.name, '霍州');
+    });
+
+    test('直接搜到结果时不触发拼音兜底；英文查询失败也不兜底', () async {
+      var requests = 0;
+      final client = MockClient((req) async {
+        requests++;
+        return jsonResponse({
+          'results': [
+            {'id': 1, 'name': '临汾', 'latitude': 36.08, 'longitude': 111.51, 'country': '中国', 'admin1': '山西', 'timezone': 'Asia/Shanghai'},
+          ],
+        });
+      });
+      final direct = await GeoService(client: client).search('临汾');
+      expect(requests, 1);
+      expect(direct.first.name, '临汾');
+
+      requests = 0;
+      final empty = MockClient((req) async {
+        requests++;
+        return jsonResponse({});
+      });
+      expect(await GeoService(client: empty).search('Nowhereville'), isEmpty);
+      expect(requests, 1);
+    });
+
+    test('逆地理编码：县级市优先用 locality（霍州市 → 霍州 · 山西 · 中国）', () async {
+      late Uri captured;
+      final client = MockClient((req) async {
+        captured = req.url;
+        return jsonResponse({
+          'latitude': 36.57556,
+          'longitude': 111.71861,
+          'countryName': '中华人民共和国',
+          'countryCode': 'CN',
+          'principalSubdivision': '山西省',
+          'city': '临汾市',
+          'locality': '霍州市',
+        });
+      });
+      final city = await GeoService(client: client).reverseGeocode(36.57556, 111.71861);
+      expect(captured.host, 'api.bigdatacloud.net');
+      expect(captured.path, '/data/reverse-geocode-client');
+      expect(captured.queryParameters['latitude'], '36.57556');
+      expect(captured.queryParameters['longitude'], '111.71861');
+      expect(captured.queryParameters['localityLanguage'], 'zh');
+      expect(city!.name, '霍州');
+      expect(city.admin1, '山西');
+      expect(city.country, '中国');
+      expect(city.timezone, 'Asia/Shanghai');
+      expect(city.isCurrentLocation, isTrue);
+    });
+
+    test('逆地理编码：直辖市用 city 而非区名（北京 · 不重复省名）', () async {
+      final client = MockClient((req) async => jsonResponse({
+            'countryName': '中华人民共和国',
+            'countryCode': 'CN',
+            'principalSubdivision': '北京市',
+            'city': '北京市',
+            'locality': '朝阳区',
+          }));
+      final city = await GeoService(client: client).reverseGeocode(39.92, 116.44);
+      expect(city!.name, '北京');
+      expect(city.admin1, '');
+      expect(city.country, '中国');
+    });
+
+    test('逆地理编码：县也优先于地级市；境外地址回退 auto 时区', () async {
+      final cn = MockClient((req) async => jsonResponse({
+            'countryName': '中华人民共和国',
+            'countryCode': 'CN',
+            'principalSubdivision': '山西省',
+            'city': '临汾市',
+            'locality': '洪洞县',
+          }));
+      final city = await GeoService(client: cn).reverseGeocode(36.25, 111.67);
+      expect(city!.name, '洪洞');
+      expect(city.admin1, '山西');
+
+      final jp = MockClient((req) async => jsonResponse({
+            'countryName': '日本',
+            'countryCode': 'JP',
+            'principalSubdivision': '東京都',
+            'city': '東京',
+            'locality': '千代田区',
+          }));
+      final tokyo = await GeoService(client: jp).reverseGeocode(35.68, 139.76);
+      expect(tokyo!.name, '東京');
+      expect(tokyo.country, '日本');
+      expect(tokyo.timezone, 'auto');
+    });
+
+    test('deviceLocation：注入的系统坐标 + 逆地理编码得到霍州', () async {
+      final hosts = <String>[];
+      final client = MockClient((req) async {
+        hosts.add(req.url.host);
+        return jsonResponse({
+          'countryName': '中华人民共和国',
+          'countryCode': 'CN',
+          'principalSubdivision': '山西省',
+          'city': '临汾市',
+          'locality': '霍州市',
+        });
+      });
+      final geo = GeoService(
+        client: client,
+        ipProvider: IpGeoProvider.ipinfo,
+        devicePositionFetcher: () async => (latitude: 36.57556, longitude: 111.71861),
+      );
+      final city = await geo.deviceLocation();
+      expect(hosts, ['api.bigdatacloud.net'], reason: '系统定位成功时不应再请求任何 IP 定位服务');
+      expect(city!.name, '霍州');
+      expect(city.admin1, '山西');
+      expect(city.country, '中国');
+      expect(city.latitude, closeTo(36.57556, 1e-9));
+      expect(city.isCurrentLocation, isTrue);
+      expect(geo.lastError, isNull);
+    });
+
+    test('deviceLocation：定位失败时返回 null 并保留可读原因', () async {
+      final client = MockClient((req) async => jsonResponse({}));
+      final denied = GeoService(
+        client: client,
+        devicePositionFetcher: () async => throw LocateException('未授予定位权限，无法获取当前位置'),
+      );
+      expect(await denied.deviceLocation(), isNull);
+      expect(denied.lastError, '未授予定位权限，无法获取当前位置');
+
+      final nullPos = GeoService(client: client, devicePositionFetcher: () async => null);
+      expect(await nullPos.deviceLocation(), isNull);
+      expect(nullPos.lastError, isNotNull);
+
+      final outOfRange = GeoService(client: client, devicePositionFetcher: () async => (latitude: 200.0, longitude: 0.0));
+      expect(await outOfRange.deviceLocation(), isNull);
+      expect(outOfRange.lastError, isNotNull);
+    });
+
+    test('deviceLocation：逆地理编码失败时不阻塞定位，退化为通用名称', () async {
+      final broken = MockClient((req) async => http.Response('error', 502));
+      final geo = GeoService(
+        client: broken,
+        devicePositionFetcher: () async => (latitude: 36.57556, longitude: 111.71861),
+      );
+      final city = await geo.deviceLocation();
+      expect(city!.name, '当前位置');
+      expect(city.latitude, closeTo(36.57556, 1e-9));
+      expect(city.longitude, closeTo(111.71861, 1e-9));
+      expect(city.timezone, 'auto');
+      expect(city.isCurrentLocation, isTrue);
+    });
+  });
+
+  group('日程提醒与计时器原生协同（v1.4.0）', () {
+    test('CalendarEvent 提醒时间计算、标签与 JSON 往返', () {
+      const e = CalendarEvent(id: 'e1', title: '接孩子', date: '2026-12-21', minutes: 16 * 60 + 30, remindBefore: 15);
+      expect(e.remindAt, DateTime(2026, 12, 21, 16, 15));
+      expect(e.remindLabel, '提前 15 分钟');
+      expect(e.toJson()['remindBefore'], 15);
+      final restored = CalendarEvent.fromJson(Map<String, dynamic>.from(e.toJson()));
+      expect(restored.remindBefore, 15);
+      expect(restored.remindAt, DateTime(2026, 12, 21, 16, 15));
+
+      expect(eventRemindLabel(null), '不提醒');
+      expect(eventRemindLabel(0), '准时提醒');
+      expect(eventRemindLabel(5), '提前 5 分钟');
+      expect(eventRemindLabel(60), '提前 1 小时');
+
+      // 准时提醒：触发时刻就是日程时间
+      const onTime = CalendarEvent(id: 'e2', title: '开会', date: '2026-12-21', minutes: 9 * 60, remindBefore: 0);
+      expect(onTime.remindAt, DateTime(2026, 12, 21, 9, 0));
+
+      // 全天事件 / 未设置提醒：不触发
+      const allDay = CalendarEvent(id: 'e3', title: '纪念日', date: '2026-12-21', remindBefore: 0);
+      expect(allDay.remindAt, isNull);
+      const none = CalendarEvent(id: 'e4', title: '无提醒', date: '2026-12-21', minutes: 600);
+      expect(none.remindAt, isNull);
+
+      // 旧数据没有 remindBefore 字段时安全回退为不提醒；copyWith 可清除提醒
+      final legacy = CalendarEvent.fromJson({'id': 'old', 'title': '旧日程', 'date': '2026-12-21', 'minutes': 600});
+      expect(legacy.remindBefore, isNull);
+      expect(legacy.remindAt, isNull);
+      expect(e.copyWith(title: '改名').remindBefore, 15);
+      expect(e.copyWith(clearRemind: true).remindBefore, isNull);
+      expect(e.copyWith(clearTime: true).remindAt, isNull);
+      expect(kEventRemindOptions, containsAll(<int?>[null, 0, 5, 15, 30, 60]));
+    });
+
+    test('AppState 把未来日程提醒同步给原生，删除后同步为空', () async {
+      SharedPreferences.setMockInitialValues({});
+      const channel = MethodChannel('com.smartweathertime/native');
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return true;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final state = AppState(storage: await Storage.create(), weatherService: FakeWeatherService(), geoService: FakeGeoService(), enableAutoRefresh: false);
+      addTearDown(state.dispose);
+      await state.init();
+      calls.clear();
+
+      final future = DateTime.now().add(const Duration(hours: 3));
+      final e = CalendarEvent(
+        id: 'evt-future',
+        title: '取快递',
+        date: dateKey(future),
+        minutes: future.hour * 60 + future.minute,
+        note: '丰巢柜',
+        remindBefore: 15,
+      );
+      await state.addEvent(e);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      final sync = calls.lastWhere((c) => c.method == 'syncEventReminders');
+      final list = jsonDecode((sync.arguments as Map)['events'] as String) as List;
+      expect(list, hasLength(1));
+      final item = Map<String, dynamic>.from(list.first as Map);
+      expect(item['id'], 'evt-future');
+      expect(item['title'], '取快递');
+      expect(item['triggerAt'], e.remindAt!.millisecondsSinceEpoch);
+      expect(item['timeLabel'], e.timeLabel);
+      expect(item['detail'], contains('丰巢柜'));
+      expect(item['remindLabel'], '提前 15 分钟');
+
+      // 改为「不提醒」后，原生侧不再保留该提醒
+      await state.updateEvent(e.copyWith(clearRemind: true));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      final sync2 = calls.lastWhere((c) => c.method == 'syncEventReminders');
+      expect(jsonDecode((sync2.arguments as Map)['events'] as String), isEmpty);
+
+      // 已过期的提醒不会同步
+      final past = DateTime.now().subtract(const Duration(hours: 2));
+      await state.updateEvent(e.copyWith(date: dateKey(past), minutes: past.hour * 60 + past.minute, remindBefore: 0));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      final sync3 = calls.lastWhere((c) => c.method == 'syncEventReminders');
+      expect(jsonDecode((sync3.arguments as Map)['events'] as String), isEmpty);
+
+      // 删除事件也会重新同步
+      await state.addEvent(e);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await state.deleteEvent(e.id);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      final sync4 = calls.lastWhere((c) => c.method == 'syncEventReminders');
+      expect(jsonDecode((sync4.arguments as Map)['events'] as String), isEmpty);
+    });
+
+    test('NativeBridge：计时器调度 / 取消 / 读取快照与日程提醒同步透传', () async {
+      const channel = MethodChannel('com.smartweathertime/native');
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        if (call.method == 'getTimer') return '{"id":"smartweathertime-timer","endAt":123}';
+        if (call.method == 'getStatus') return <String, dynamic>{'overlayAllowed': true};
+        return true;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      NativeBridge.debugOverrideSupported = true;
+      addTearDown(() => NativeBridge.debugOverrideSupported = null);
+
+      await NativeBridge.scheduleTimer(id: 'smartweathertime-timer', endAtMs: 1766300000000, totalSeconds: 300, label: '5 分钟');
+      final schedule = calls.lastWhere((c) => c.method == 'scheduleTimer');
+      expect((schedule.arguments as Map)['id'], 'smartweathertime-timer');
+      expect((schedule.arguments as Map)['endAt'], 1766300000000);
+      expect((schedule.arguments as Map)['totalSeconds'], 300);
+      expect((schedule.arguments as Map)['label'], '5 分钟');
+
+      expect(await NativeBridge.getTimer(), '{"id":"smartweathertime-timer","endAt":123}');
+      await NativeBridge.cancelTimer();
+      expect(calls.any((c) => c.method == 'cancelTimer'), isTrue);
+
+      await NativeBridge.syncEventReminders('[{"id":"e1"}]');
+      final sync = calls.lastWhere((c) => c.method == 'syncEventReminders');
+      expect((sync.arguments as Map)['events'], '[{"id":"e1"}]');
+
+      await NativeBridge.openOverlaySettings();
+      expect(calls.any((c) => c.method == 'openOverlaySettings'), isTrue);
+
+      final status = await NativeBridge.getStatus();
+      expect(status?.overlayAllowed, isTrue);
     });
   });
 

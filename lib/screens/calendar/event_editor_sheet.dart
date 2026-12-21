@@ -47,6 +47,7 @@ class _EventEditorSheetState extends State<_EventEditorSheet> {
   late bool _allDay;
   TimeOfDay? _time;
   late int _colorIndex;
+  int? _remindBefore;
   bool _saving = false;
 
   @override
@@ -66,6 +67,8 @@ class _EventEditorSheetState extends State<_EventEditorSheet> {
       _time = TimeOfDay(hour: hour, minute: roundedMinute);
     }
     _colorIndex = e?.colorIndex ?? 0;
+    // 新日程默认「准时提醒」；编辑已有日程时沿用其设置（全天事件或旧数据为不提醒）。
+    _remindBefore = e != null ? e.remindBefore : 0;
   }
 
   @override
@@ -107,6 +110,7 @@ class _EventEditorSheetState extends State<_EventEditorSheet> {
       note: _note.text.trim(),
       colorIndex: _colorIndex,
       createdAt: existing?.createdAt ?? DateTime.now(),
+      remindBefore: minutes == null ? null : _remindBefore,
     );
     if (existing == null) {
       await app.addEvent(event);
@@ -197,6 +201,34 @@ class _EventEditorSheetState extends State<_EventEditorSheet> {
               ),
             ),
             const SizedBox(height: 14),
+            // 到点提醒
+            if (!_allDay) ...[
+              Text('到点提醒', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: scheme.onSurface)),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final v in kEventRemindOptions)
+                    _RemindChip(
+                      label: eventRemindLabel(v),
+                      selected: _remindBefore == v,
+                      onTap: () => setState(() => _remindBefore = v),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                _remindBefore == null
+                    ? '到点不会提醒。'
+                    : '到点后在锁屏 / 后台会直接弹出全屏提醒并响铃（Android 生效，需允许通知与「显示在其他应用上层 / 后台弹出界面」）。',
+                style: TextStyle(fontSize: 11.5, height: 1.45, color: scheme.onSurfaceVariant),
+              ),
+              const SizedBox(height: 14),
+            ] else ...[
+              Text('全天事件不提供到点提醒', style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+              const SizedBox(height: 14),
+            ],
             // 颜色
             Text('颜色标签', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: scheme.onSurface)),
             const SizedBox(height: 10),
@@ -262,3 +294,36 @@ class _EventEditorSheetState extends State<_EventEditorSheet> {
   }
 
   }
+
+/// 提醒提前量选择胶囊。
+class _RemindChip extends StatelessWidget {
+  const _RemindChip({required this.label, required this.selected, required this.onTap});
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: selected ? scheme.primary : scheme.surfaceContainerLow,
+      shape: const StadiumBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: selected ? scheme.onPrimary : scheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -55,6 +55,7 @@ class AppSettings {
     this.backgroundService = true,
     this.weatherApi = WeatherApi.openMeteo,
     this.geoProvider = IpGeoProvider.ipwhois,
+    this.preciseLocation = true,
   });
 
   final TempUnit tempUnit;
@@ -70,8 +71,12 @@ class AppSettings {
   /// 天气接口（仅免 API Key 的公开接口）。
   final WeatherApi weatherApi;
 
-  /// IP 粗略定位服务。
+  /// IP 粗略定位服务（仅在关闭 [preciseLocation] 或启动时静默定位使用）。
   final IpGeoProvider geoProvider;
+
+  /// 点击「使用我的位置」时是否优先使用系统定位（GPS / 网络位置，精确到区县，需授予位置权限）。
+  /// 关闭后改用 [geoProvider] 做 IP 粗略定位（只能到城市级，可能显示为省会）。
+  final bool preciseLocation;
 
   bool isSectionVisible(String id) => !hiddenSections.contains(id);
 
@@ -85,6 +90,7 @@ class AppSettings {
     bool? backgroundService,
     WeatherApi? weatherApi,
     IpGeoProvider? geoProvider,
+    bool? preciseLocation,
   }) =>
       AppSettings(
         tempUnit: tempUnit ?? this.tempUnit,
@@ -96,6 +102,7 @@ class AppSettings {
         backgroundService: backgroundService ?? this.backgroundService,
         weatherApi: weatherApi ?? this.weatherApi,
         geoProvider: geoProvider ?? this.geoProvider,
+        preciseLocation: preciseLocation ?? this.preciseLocation,
       );
 
   Map<String, dynamic> toJson() => {
@@ -108,6 +115,7 @@ class AppSettings {
         'backgroundService': backgroundService,
         'weatherApi': weatherApi.name,
         'geoProvider': geoProvider.name,
+        'preciseLocation': preciseLocation,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> j) => AppSettings(
@@ -122,5 +130,6 @@ class AppSettings {
         backgroundService: j['backgroundService'] as bool? ?? true,
         weatherApi: WeatherApi.fromId(j['weatherApi']?.toString()),
         geoProvider: IpGeoProvider.fromId(j['geoProvider']?.toString()),
+        preciseLocation: j['preciseLocation'] as bool? ?? true,
       );
 }

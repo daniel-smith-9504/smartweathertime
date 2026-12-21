@@ -111,7 +111,7 @@ class _WeatherPageState extends State<WeatherPage> with WidgetsBindingObserver {
                           Padding(
                             padding: const EdgeInsets.only(bottom: 2),
                             child: Text(
-                              '${Fmt.updatedAgo(data.fetchedAt, DateTime.now())} · 数据来源 Open-Meteo',
+                              '${Fmt.updatedAgo(data.fetchedAt, DateTime.now())} · 数据来源 ${app.settings.weatherApi.label}',
                               style: TextStyle(fontSize: 12, color: sky.onHeroSoft, fontWeight: FontWeight.w500),
                             ),
                           ),
@@ -140,7 +140,7 @@ class _WeatherPageState extends State<WeatherPage> with WidgetsBindingObserver {
                         ..._buildCards(app, data, sky),
                         const SizedBox(height: 18),
                         Text(
-                          '数据来源：Open-Meteo（CC BY 4.0）· 天气信息仅供参考',
+                          app.settings.weatherApi.attribution,
                           textAlign: TextAlign.center,
                           style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant.withValues(alpha: 0.85)),
                         ),

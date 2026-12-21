@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smartweathertime/core/theme.dart';
 import 'package:smartweathertime/models/alarm.dart';
 import 'package:smartweathertime/models/app_settings.dart';
+import 'package:smartweathertime/models/data_sources.dart';
 import 'package:smartweathertime/screens/weather/background_guide_page.dart';
 import 'package:smartweathertime/screens/weather/settings_page.dart';
 import 'package:smartweathertime/services/native_bridge.dart';
@@ -171,6 +172,8 @@ void main() {
     final weather2 = calls.lastWhere((c) => c.method == 'setWeather');
     final payload2 = jsonDecode((weather2.arguments as Map)['weather'] as String) as Map<String, dynamic>;
     expect(payload2['tempUnit'], 'fahrenheit');
+    expect(payload2['api'], 'openMeteo');
+    expect(payload2['sourceLabel'], 'Open-Meteo');
   });
 
   test('AppState 恢复前台时合并原生响铃界面的停止与稍后提醒', () async {
@@ -350,5 +353,57 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
+  });
+
+  testWidgets('设置页：可切换免 Key 天气接口与 IP 定位服务', (tester) async {
+    final state = AppState(storage: await Storage.create(), weatherService: FakeWeatherService(), geoService: FakeGeoService(), enableAutoRefresh: false);
+    addTearDown(state.dispose);
+    await state.init();
+    await pumpPage(tester, AppScope(state: state, child: const SettingsPage()), height: 2400);
+
+    final scrollable = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(find.text('天气数据源'), 300, scrollable: scrollable);
+    await tester.pump();
+    expect(find.text('天气数据源'), findsOneWidget);
+    expect(find.text('Open-Meteo'), findsOneWidget);
+    expect(find.text('wttr.in'), findsOneWidget);
+    expect(find.text('MET Norway'), findsOneWidget);
+
+    // 切换到 wttr.in：设置持久化，并把新的 api / sourceLabel 同步给原生层
+    calls.clear();
+    await tester.scrollUntilVisible(find.text('wttr.in'), 200, scrollable: scrollable);
+    await tester.pump();
+    await tester.tap(find.text('wttr.in'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(state.settings.weatherApi, WeatherApi.wttrIn);
+    expect(state.settings.toJson()['weatherApi'], 'wttrIn');
+    final weather = calls.lastWhere((c) => c.method == 'setWeather');
+    final payload = jsonDecode((weather.arguments as Map)['weather'] as String) as Map<String, dynamic>;
+    expect(payload['api'], 'wttrIn');
+    expect(payload['sourceLabel'], 'wttr.in');
+
+    // 切换 IP 定位服务为 GeoJS
+    await tester.scrollUntilVisible(find.text('GeoJS'), 200, scrollable: scrollable);
+    await tester.pump();
+    await tester.tap(find.text('GeoJS'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(state.settings.geoProvider, IpGeoProvider.geojs);
+    expect(state.settings.toJson()['geoProvider'], 'geojs');
+
+    // 再次点击已选项不会重复写设置
+    await tester.tap(find.text('GeoJS'));
+    await tester.pump();
+    expect(state.settings.geoProvider, IpGeoProvider.geojs);
+
+    // 数据与隐私一节动态反映当前数据源
+    await tester.scrollUntilVisible(find.text('数据与隐私'), 300, scrollable: scrollable);
+    await tester.pump();
+    expect(find.textContaining('当前使用 wttr.in'), findsOneWidget);
+    expect(find.textContaining('当前使用 GeoJS'), findsOneWidget);
+    await tester.scrollUntilVisible(find.textContaining('版本 1.2.0'), 300, scrollable: scrollable);
+    expect(find.textContaining('版本 1.2.0'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

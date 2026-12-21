@@ -1,13 +1,20 @@
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:smartweathertime/models/app_settings.dart';
+import 'package:smartweathertime/models/data_sources.dart';
 import 'package:smartweathertime/models/weather.dart';
 import 'package:smartweathertime/services/geo_service.dart';
 import 'package:smartweathertime/services/storage.dart';
 import 'package:smartweathertime/services/weather_service.dart';
+import 'package:smartweathertime/state/app_state.dart';
+import 'package:timezone/data/latest_all.dart' as tzdata;
+
+import 'helpers.dart';
 
 Map<String, dynamic> forecastPayload() => {
       'latitude': 39.9,
@@ -94,7 +101,173 @@ Map<String, dynamic> airPayload() => {
 http.Response jsonResponse(Object body, {int status = 200}) =>
     http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json; charset=utf-8'});
 
+/// wttr.in `?format=j1` 的简化样例：2 天，每天 3 个时段（0:00 / 12:00 / 15:00）。
+Map<String, dynamic> wttrPayload() => {
+      'current_condition': [
+        {
+          'temp_C': '-5',
+          'FeelsLikeC': '-8',
+          'humidity': '63',
+          'cloudcover': '5',
+          'precipMM': '0.0',
+          'pressure': '1027',
+          'uvIndex': '0',
+          'visibility': '2',
+          'weatherCode': '146',
+          'winddirDegree': '265',
+          'windspeedKmph': '4',
+          'observation_time': '01:22 PM',
+        },
+      ],
+      'nearest_area': [
+        {'areaName': [{'value': 'Beijing'}]},
+      ],
+      'weather': [
+        {
+          'date': '2026-12-21',
+          'maxtempC': '1',
+          'mintempC': '-7',
+          'avgtempC': '-3',
+          'uvIndex': '2',
+          'astronomy': [{'sunrise': '07:33 AM', 'sunset': '04:52 PM'}],
+          'hourly': [
+            {
+              'time': '0', 'tempC': '-6', 'FeelsLikeC': '-10', 'DewPointC': '-12', 'humidity': '60',
+              'cloudcover': '10', 'precipMM': '0.0', 'pressure': '1030', 'uvIndex': '0', 'visibility': '10',
+              'weatherCode': '113', 'winddirDegree': '320', 'windspeedKmph': '5', 'WindGustKmph': '13',
+              'chanceofrain': '10', 'chanceofsnow': '0', 'chanceofthunder': '0',
+            },
+            {
+              'time': '1200', 'tempC': '1', 'FeelsLikeC': '-2', 'DewPointC': '-8', 'humidity': '40',
+              'cloudcover': '40', 'precipMM': '0.2', 'pressure': '1024', 'uvIndex': '2', 'visibility': '10',
+              'weatherCode': '296', 'winddirDegree': '220', 'windspeedKmph': '12', 'WindGustKmph': '24',
+              'chanceofrain': '80', 'chanceofsnow': '0', 'chanceofthunder': '0',
+            },
+            {
+              'time': '1500', 'tempC': '0', 'FeelsLikeC': '-3', 'DewPointC': '-8', 'humidity': '45',
+              'cloudcover': '60', 'precipMM': '0.8', 'pressure': '1023', 'uvIndex': '1', 'visibility': '8',
+              'weatherCode': '302', 'winddirDegree': '230', 'windspeedKmph': '14', 'WindGustKmph': '27',
+              'chanceofrain': '90', 'chanceofsnow': '0', 'chanceofthunder': '0',
+            },
+          ],
+        },
+        {
+          'date': '2026-12-22',
+          'maxtempC': '2',
+          'mintempC': '-5',
+          'avgtempC': '-1',
+          'uvIndex': '1',
+          'astronomy': [{'sunrise': '07:34 AM', 'sunset': '04:53 PM'}],
+          'hourly': [
+            {
+              'time': '900', 'tempC': '0', 'FeelsLikeC': '-2', 'DewPointC': '-6', 'humidity': '50',
+              'cloudcover': '70', 'precipMM': '0.0', 'pressure': '1020', 'uvIndex': '1', 'visibility': '10',
+              'weatherCode': '119', 'winddirDegree': '180', 'windspeedKmph': '8', 'WindGustKmph': '16',
+              'chanceofrain': '20', 'chanceofsnow': '0', 'chanceofthunder': '0',
+            },
+          ],
+        },
+      ],
+    };
+
+/// MET Norway `locationforecast/2.0/compact` 的简化样例：跨两个当地日期（Asia/Shanghai）。
+Map<String, dynamic> metNoPayload() => {
+      'type': 'Feature',
+      'properties': {
+        'meta': {'updated_at': '2026-12-21T04:15:52Z'},
+        'timeseries': [
+          {
+            'time': '2026-12-21T02:00:00Z',
+            'data': {
+              'instant': {
+                'details': {
+                  'air_temperature': -6.0, 'cloud_area_fraction': 30.0, 'relative_humidity': 60.0,
+                  'wind_from_direction': 200.0, 'wind_speed': 2.2, 'air_pressure_at_sea_level': 1026.6,
+                  'dew_point_temperature': -12.0,
+                },
+              },
+              'next_1_hours': {
+                'summary': {'symbol_code': 'partlycloudy_day'},
+                'details': {'precipitation_amount': 0.0},
+              },
+            },
+          },
+          {
+            'time': '2026-12-21T03:00:00Z',
+            'data': {
+              'instant': {
+                'details': {
+                  'air_temperature': -2.0, 'cloud_area_fraction': 50.0, 'relative_humidity': 55.0,
+                  'wind_from_direction': 190.0, 'wind_speed': 3.0, 'air_pressure_at_sea_level': 1025.8,
+                },
+              },
+              'next_1_hours': {
+                'summary': {'symbol_code': 'partlycloudy_day'},
+                'details': {'precipitation_amount': 0.2, 'probability_of_precipitation': 30.0},
+              },
+            },
+          },
+          {
+            'time': '2026-12-21T04:00:00Z',
+            'data': {
+              'instant': {
+                'details': {
+                  'air_temperature': 0.5, 'cloud_area_fraction': 80.0, 'relative_humidity': 55.0,
+                  'wind_from_direction': 180.0, 'wind_speed': 4.0, 'wind_speed_of_gust': 7.0,
+                  'air_pressure_at_sea_level': 1025.0,
+                },
+              },
+              'next_1_hours': {
+                'summary': {'symbol_code': 'rain'},
+                'details': {'precipitation_amount': 1.2, 'probability_of_precipitation': 85.0},
+              },
+              'next_6_hours': {
+                'summary': {'symbol_code': 'heavyrain'},
+                'details': {'precipitation_amount': 9.9},
+              },
+            },
+          },
+          {
+            'time': '2026-12-21T10:00:00Z',
+            'data': {
+              'instant': {
+                'details': {
+                  'air_temperature': 1.5, 'cloud_area_fraction': 40.0, 'relative_humidity': 50.0,
+                  'wind_from_direction': 170.0, 'wind_speed': 1.0, 'air_pressure_at_sea_level': 1024.0,
+                },
+              },
+              'next_6_hours': {
+                'summary': {'symbol_code': 'cloudy'},
+                'details': {'precipitation_amount': 0.0},
+              },
+            },
+          },
+          {
+            'time': '2026-12-21T22:00:00Z',
+            'data': {
+              'instant': {
+                'details': {
+                  'air_temperature': -5.0, 'cloud_area_fraction': 90.0, 'relative_humidity': 70.0,
+                  'wind_from_direction': 90.0, 'wind_speed': 2.0, 'air_pressure_at_sea_level': 1021.0,
+                },
+              },
+              'next_1_hours': {
+                'summary': {'symbol_code': 'snowshowers'},
+                'details': {'precipitation_amount': 1.0},
+              },
+            },
+          },
+        ],
+      },
+    };
+
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUpAll(() {
+    tzdata.initializeTimeZones();
+  });
+
   group('WeatherService 请求地址', () {
     test('forecastUri 携带必要的 current/hourly/daily/minutely_15 变量', () {
       final uri = WeatherService().forecastUri(39.9075, 116.39723);
@@ -380,38 +553,444 @@ void main() {
       expect(city.id, 0);
     });
 
-    test('ipwho.is 失败时回退到 ipapi.co', () async {
+    test('ipwho.is 是默认定位服务；失败时返回 null，不再请求其他定位服务', () async {
       final hosts = <String>[];
       final client = MockClient((req) async {
         hosts.add(req.url.host);
-        if (req.url.host == 'ipwho.is') return http.Response('rate limited', 429);
-        return jsonResponse({
-          'city': 'Linfen',
-          'region': 'Shanxi',
-          'country_name': 'China',
-          'latitude': 36.09,
-          'longitude': 111.52,
-          'timezone': 'Asia/Shanghai',
-        });
+        return http.Response('rate limited', 429);
       });
-      final city = await GeoService(client: client).ipLocation();
-      expect(hosts, ['ipwho.is', 'ipapi.co']);
-      expect(city!.name, 'Linfen');
-      expect(city.country, 'China');
-      expect(city.isCurrentLocation, isTrue);
+      final geo = GeoService(client: client);
+      expect(geo.ipProvider, IpGeoProvider.ipwhois);
+      expect(await geo.ipLocation(), isNull);
+      expect(hosts, ['ipwho.is'], reason: '只应请求用户选中的服务，不偷偷回退到其他接口');
     });
 
-    test('ipwho.is 返回 success=false 时回退；全部失败返回 null', () async {
-      final client = MockClient((req) async {
-        if (req.url.host == 'ipwho.is') return jsonResponse({'success': false, 'message': 'Reserved range'});
-        return http.Response('error', 502);
-      });
+    test('ipwho.is 返回 success=false 时返回 null', () async {
+      final client = MockClient((req) async => jsonResponse({'success': false, 'message': 'Reserved range'}));
       expect(await GeoService(client: client).ipLocation(), isNull);
     });
 
     test('定位结果缺城市名时视为失败', () async {
       final client = MockClient((req) async => jsonResponse({'success': true, 'latitude': 1.0, 'longitude': 2.0}));
       expect(await GeoService(client: client).ipLocation(), isNull);
+    });
+
+    test('切换到 ip.sb：只请求 api.ip.sb 并解析英文城市名', () async {
+      final reqs = <Uri>[];
+      final client = MockClient((req) async {
+        reqs.add(req.url);
+        return jsonResponse({
+          'city': 'Linfen',
+          'region': 'Shanxi',
+          'country': 'China',
+          'latitude': 36.088,
+          'longitude': 111.519,
+          'timezone': 'Asia/Shanghai',
+        });
+      });
+      final geo = GeoService(client: client, ipProvider: IpGeoProvider.ipSb);
+      final city = await geo.ipLocation();
+      expect(reqs.single.host, 'api.ip.sb');
+      expect(reqs.single.path, '/geoip');
+      expect(city!.name, 'Linfen');
+      expect(city.admin1, 'Shanxi');
+      expect(city.country, 'China');
+      expect(city.latitude, 36.088);
+      expect(city.longitude, 111.519);
+      expect(city.timezone, 'Asia/Shanghai');
+      expect(city.isCurrentLocation, isTrue);
+    });
+
+    test('切换到 GeoJS：没有 city 时用 region 兜底，字符串坐标可解析', () async {
+      final reqs = <Uri>[];
+      final client = MockClient((req) async {
+        reqs.add(req.url);
+        return jsonResponse({
+          'country': 'China',
+          'region': 'Beijing',
+          'latitude': '39.911',
+          'longitude': '116.395',
+          'timezone': 'Asia/Shanghai',
+        });
+      });
+      final geo = GeoService(client: client, ipProvider: IpGeoProvider.geojs);
+      final city = await geo.ipLocation();
+      expect(reqs.single.host, 'get.geojs.io');
+      expect(reqs.single.path, '/v1/ip/geo.json');
+      expect(city!.name, 'Beijing');
+      expect(city.country, 'China');
+      expect(city.latitude, closeTo(39.911, 1e-9));
+      expect(city.longitude, closeTo(116.395, 1e-9));
+      expect(city.timezone, 'Asia/Shanghai');
+      expect(city.isCurrentLocation, isTrue);
+    });
+
+    test('GeoJS 同时有 city 与 region 时优先 city', () async {
+      final client = MockClient((req) async => jsonResponse({
+            'city': 'Linfen',
+            'region': 'Shanxi',
+            'country': 'China',
+            'latitude': '36.08',
+            'longitude': '111.51',
+            'timezone': 'Asia/Shanghai',
+          }));
+      final city = await GeoService(client: client, ipProvider: IpGeoProvider.geojs).ipLocation();
+      expect(city!.name, 'Linfen');
+      expect(city.admin1, 'Shanxi');
+    });
+
+    test('切换到 ipinfo.io：解析 loc 坐标与两位国家代码', () async {
+      final reqs = <Uri>[];
+      final client = MockClient((req) async {
+        reqs.add(req.url);
+        return jsonResponse({
+          'city': 'Beijing',
+          'region': 'Beijing',
+          'country': 'CN',
+          'loc': '39.9075,116.3972',
+          'timezone': 'Asia/Shanghai',
+        });
+      });
+      final geo = GeoService(client: client, ipProvider: IpGeoProvider.ipinfo);
+      final city = await geo.ipLocation();
+      expect(reqs.single.host, 'ipinfo.io');
+      expect(reqs.single.path, '/json');
+      expect(city!.name, 'Beijing');
+      expect(city.country, 'CN');
+      expect(city.latitude, closeTo(39.9075, 1e-9));
+      expect(city.longitude, closeTo(116.3972, 1e-9));
+      expect(city.timezone, 'Asia/Shanghai');
+    });
+
+    test('ipinfo.io 的 loc 缺失或格式错误时返回 null', () async {
+      final client = MockClient((req) async => jsonResponse({'city': 'Beijing', 'loc': 'bad'}));
+      expect(await GeoService(client: client, ipProvider: IpGeoProvider.ipinfo).ipLocation(), isNull);
+    });
+
+    test('切换到 ipapi.is：解析 lat / lon 字段', () async {
+      final reqs = <Uri>[];
+      final client = MockClient((req) async {
+        reqs.add(req.url);
+        return jsonResponse({
+          'city': 'Beijing',
+          'region': 'Beijing',
+          'country': 'China',
+          'lat': 39.911,
+          'lon': 116.395,
+          'timezone': 'Asia/Shanghai',
+        });
+      });
+      final geo = GeoService(client: client, ipProvider: IpGeoProvider.ipapiis);
+      final city = await geo.ipLocation();
+      expect(reqs.single.host, 'api.ipapi.is');
+      expect(city!.name, 'Beijing');
+      expect(city.latitude, closeTo(39.911, 1e-9));
+      expect(city.longitude, closeTo(116.395, 1e-9));
+      expect(city.timezone, 'Asia/Shanghai');
+    });
+
+    test('所选定位服务返回非 200 或异常 JSON 时返回 null', () async {
+      final client = MockClient((req) async => http.Response('<html>error</html>', 502));
+      expect(await GeoService(client: client, ipProvider: IpGeoProvider.ipSb).ipLocation(), isNull);
+      expect(await GeoService(client: client, ipProvider: IpGeoProvider.ipinfo).ipLocation(), isNull);
+      expect(await GeoService(client: client, ipProvider: IpGeoProvider.ipapiis).ipLocation(), isNull);
+    });
+
+    test('AppState 会按设置切换数据源，并把城市时区传给天气服务', () async {
+      SharedPreferences.setMockInitialValues({});
+      const channel = MethodChannel('com.smartweathertime/native');
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async => null);
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final geo = FakeGeoService(location: null);
+      final service = FakeWeatherService();
+      final state = AppState(storage: await Storage.create(), weatherService: service, geoService: geo, enableAutoRefresh: false);
+      addTearDown(state.dispose);
+      await state.init();
+      expect(geo.lastProvider, IpGeoProvider.ipwhois);
+      await state.refreshSelected(force: true);
+      expect(service.lastApi, WeatherApi.openMeteo);
+      expect(service.lastTimezone, 'Asia/Shanghai', reason: '拉取天气时应把城市时区一并传给服务');
+
+      await state.updateSettings(state.settings.copyWith(geoProvider: IpGeoProvider.ipSb));
+      await state.addCurrentLocation();
+      expect(geo.lastProvider, IpGeoProvider.ipSb);
+
+      // 切换天气接口后应立刻用新接口重新拉取已添加的城市。
+      service.calls = 0;
+      await state.updateSettings(state.settings.copyWith(weatherApi: WeatherApi.metNorway));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(service.lastApi, WeatherApi.metNorway);
+      expect(service.calls, greaterThanOrEqualTo(1));
+    });
+  });
+
+  group('wttr.in 数据源', () {
+    test('请求地址、请求头与解析结果', () async {
+      late http.Request captured;
+      final client = MockClient((req) async {
+        captured = req;
+        return jsonResponse(wttrPayload());
+      });
+      final service = WeatherService(client: client, api: WeatherApi.wttrIn);
+      final data = await service.fetchWeather(39.9075, 116.3972, timezone: 'Asia/Shanghai');
+
+      expect(captured.url.host, 'wttr.in');
+      expect(captured.url.path, '/39.9075,116.3972');
+      expect(captured.url.queryParameters, {'format': 'j1', 'lang': 'zh'});
+      expect(captured.headers['User-Agent'], WeatherService.userAgent);
+
+      expect(data.timezone, 'Asia/Shanghai');
+      expect(data.utcOffsetSeconds, 8 * 3600);
+      expect(data.air, isNull, reason: 'wttr.in 不提供空气质量');
+      expect(data.minutely, isEmpty, reason: 'wttr.in 不提供分钟级降水');
+
+      // 当前天气
+      expect(data.current.temp, -5);
+      expect(data.current.apparentTemp, -8);
+      expect(data.current.humidity, 63);
+      expect(data.current.weatherCode, 2, reason: 'WWO 146 未映射时回退为多云');
+      expect(data.current.visibility, 2000);
+      expect(data.current.pressure, 1027);
+      expect(data.current.windSpeed, 4);
+      expect(data.current.windDir, 265);
+      expect(data.current.dewPoint, isNotNull);
+      expect(data.current.dewPoint!, lessThan(-5));
+
+      // 逐小时：两天共 4 个节点
+      expect(data.hourly.length, 4);
+      final noon = data.hourly[1];
+      expect(noon.time, DateTime(2026, 12, 21, 12));
+      expect(noon.temp, 1);
+      expect(noon.weatherCode, 61);
+      expect(noon.precip, 0.2);
+      expect(noon.precipProb, 80);
+      expect(noon.visibility, 10000);
+      expect(noon.windSpeed, 12);
+      expect(noon.isDay, isTrue);
+      expect(data.hourly[0].isDay, isFalse);
+
+      // 每日
+      expect(data.daily.length, 2);
+      final d0 = data.daily[0];
+      expect(d0.date, DateTime(2026, 12, 21));
+      expect(d0.tempMax, 1);
+      expect(d0.tempMin, -7);
+      expect(d0.weatherCode, 61, reason: '取最接近当地 12:00 的时段');
+      expect(d0.sunrise, DateTime(2026, 12, 21, 7, 33));
+      expect(d0.sunset, DateTime(2026, 12, 21, 16, 52));
+      expect(d0.daylightSeconds, 9 * 3600 + 19 * 60);
+      expect(d0.precipSum, closeTo(1.0, 1e-9));
+      expect(d0.precipHours, 6);
+      expect(d0.precipProbMax, 90);
+      expect(d0.windMax, 14);
+      expect(d0.gustMax, 27);
+      expect(d0.windDirDominant, 220);
+
+      final d1 = data.daily[1];
+      expect(d1.date, DateTime(2026, 12, 22));
+      expect(d1.weatherCode, 3);
+      expect(d1.sunrise, DateTime(2026, 12, 22, 7, 34));
+    });
+
+    test('缺少城市时区时用 observation_time 推断偏移', () async {
+      final client = MockClient((req) async => jsonResponse(wttrPayload()));
+      final data = await WeatherService(client: client, api: WeatherApi.wttrIn).fetchWeather(39.9075, 116.3972);
+      // observation_time 为 01:22 PM；若按 UTC 推断则得到 13 小时偏移，按北京时间（+8）则得到 5 或 8 小时附近。
+      expect(data.utcOffsetSeconds % 900, 0);
+      expect(data.timezone, 'auto');
+      expect(data.current.temp, -5);
+    });
+
+    test('返回格式异常时抛出可读错误', () async {
+      final client = MockClient((req) async => jsonResponse({'current_condition': []}));
+      expect(
+        () => WeatherService(client: client, api: WeatherApi.wttrIn).fetchWeather(39.9, 116.4),
+        throwsA(isA<WeatherException>().having((e) => e.message, 'message', contains('wttr.in'))),
+      );
+    });
+
+    test('遇到 429 时提示可切换其他数据源', () async {
+      final client = MockClient((req) async => http.Response('Too Many Requests', 429));
+      expect(
+        () => WeatherService(client: client, api: WeatherApi.wttrIn).fetchWeather(39.9, 116.4),
+        throwsA(isA<WeatherException>().having((e) => e.message, 'message', contains('429'))),
+      );
+    });
+  });
+
+  group('MET Norway 数据源', () {
+    test('请求地址、请求头与解析结果', () async {
+      late http.Request captured;
+      final client = MockClient((req) async {
+        captured = req;
+        return jsonResponse(metNoPayload());
+      });
+      final service = WeatherService(client: client, api: WeatherApi.metNorway);
+      final data = await service.fetchWeather(39.9075, 116.3972, timezone: 'Asia/Shanghai');
+
+      expect(captured.url.host, 'api.met.no');
+      expect(captured.url.path, '/weatherapi/locationforecast/2.0/compact');
+      expect(captured.url.queryParameters, {'lat': '39.9075', 'lon': '116.3972'});
+      expect(captured.headers['User-Agent'], WeatherService.userAgent);
+
+      expect(data.utcOffsetSeconds, 8 * 3600);
+      expect(data.air, isNull);
+      expect(data.minutely, isEmpty);
+
+      // 当前天气来自第一条时间序列（当地 10:00）
+      expect(data.current.time, DateTime(2026, 12, 21, 10));
+      expect(data.current.temp, -6);
+      expect(data.current.apparentTemp, -6);
+      expect(data.current.weatherCode, 2);
+      expect(data.current.isDay, isTrue);
+      expect(data.current.windSpeed, closeTo(2.2 * 3.6, 1e-9));
+      expect(data.current.humidity, 60);
+      expect(data.current.pressure, 1026.6);
+      expect(data.current.dewPoint, -12);
+
+      // 逐小时
+      expect(data.hourly.length, 5);
+      final noon = data.hourly[2];
+      expect(noon.time, DateTime(2026, 12, 21, 12));
+      expect(noon.temp, 0.5);
+      expect(noon.weatherCode, 63);
+      expect(noon.precip, 1.2);
+      expect(noon.precipProb, 85);
+      expect(noon.windSpeed, closeTo(14.4, 1e-9));
+      expect(noon.windDir, 180);
+      expect(noon.isDay, isTrue);
+
+      // 无 next_1_hours 时退化到 next_6_hours 的 symbol_code
+      final evening = data.hourly[3];
+      expect(evening.time, DateTime(2026, 12, 21, 18));
+      expect(evening.weatherCode, 3);
+      expect(evening.precip, isNull);
+      expect(evening.isDay, isFalse, reason: 'cloudy 无 _day/_night 后缀时按当地 18 点判为夜间');
+
+      // 跨当地日期的节点
+      expect(data.hourly[4].time, DateTime(2026, 12, 22, 6));
+      expect(data.hourly[4].weatherCode, 85);
+
+      // 每日聚合（最多 7 天）
+      expect(data.daily.length, 2);
+      final d0 = data.daily[0];
+      expect(d0.date, DateTime(2026, 12, 21));
+      expect(d0.tempMax, 1.5);
+      expect(d0.tempMin, -6);
+      expect(d0.weatherCode, 63);
+      expect(d0.precipSum, closeTo(1.4, 1e-9));
+      expect(d0.precipProbMax, 85);
+      expect(d0.windMax, closeTo(14.4, 1e-9));
+      expect(d0.gustMax, closeTo(25.2, 1e-9));
+      expect(d0.windDirDominant, 180);
+      expect(d0.sunrise, isNull, reason: 'MET Norway compact 不提供日出日落');
+
+      final d1 = data.daily[1];
+      expect(d1.date, DateTime(2026, 12, 22));
+      expect(d1.tempMax, -5);
+      expect(d1.tempMin, -5);
+      expect(d1.weatherCode, 85);
+      expect(d1.precipSum, closeTo(1.0, 1e-9));
+    });
+
+    test('缺少城市时区时按经度估算偏移', () async {
+      final client = MockClient((req) async => jsonResponse(metNoPayload()));
+      final data = await WeatherService(client: client, api: WeatherApi.metNorway).fetchWeather(39.9075, 116.3972);
+      expect(data.utcOffsetSeconds, 8 * 3600);
+      expect(data.timezone, 'auto');
+    });
+
+    test('返回格式异常或非 200 时抛出可读错误', () async {
+      final bad = MockClient((req) async => jsonResponse({'properties': {'timeseries': []}}));
+      expect(
+        () => WeatherService(client: bad, api: WeatherApi.metNorway).fetchWeather(39.9, 116.4),
+        throwsA(isA<WeatherException>().having((e) => e.message, 'message', contains('MET Norway'))),
+      );
+
+      final forbidden = MockClient((req) async => http.Response('Forbidden', 403));
+      expect(
+        () => WeatherService(client: forbidden, api: WeatherApi.metNorway).fetchWeather(39.9, 116.4),
+        throwsA(isA<WeatherException>().having((e) => e.message, 'message', contains('403'))),
+      );
+    });
+  });
+
+  group('天气码映射与数据源枚举', () {
+    test('WWO → WMO 常见天气码', () {
+      expect(wwoToWmo(113), 0);
+      expect(wwoToWmo(116), 2);
+      expect(wwoToWmo(119), 3);
+      expect(wwoToWmo(122), 3);
+      expect(wwoToWmo(143), 45);
+      expect(wwoToWmo(260), 48);
+      expect(wwoToWmo(200), 95);
+      expect(wwoToWmo(296), 61);
+      expect(wwoToWmo(302), 63);
+      expect(wwoToWmo(308), 65);
+      expect(wwoToWmo(311), 66);
+      expect(wwoToWmo(371), 86);
+      expect(wwoToWmo(392), 95);
+      expect(wwoToWmo(353), 80);
+      expect(wwoToWmo(359), 82);
+      expect(wwoToWmo(179), 85);
+      expect(wwoToWmo(999), 2);
+      expect(wwoToWmo(null), 2);
+    });
+
+    test('MET Norway symbol_code → WMO', () {
+      expect(metSymbolToWmo('clearsky_day'), 0);
+      expect(metSymbolToWmo('clearsky_night'), 0);
+      expect(metSymbolToWmo('fair_day'), 1);
+      expect(metSymbolToWmo('partlycloudy_day'), 2);
+      expect(metSymbolToWmo('cloudy'), 3);
+      expect(metSymbolToWmo('fog'), 45);
+      expect(metSymbolToWmo('lightdrizzle'), 53);
+      expect(metSymbolToWmo('lightrain'), 61);
+      expect(metSymbolToWmo('rain'), 63);
+      expect(metSymbolToWmo('heavyrain'), 65);
+      expect(metSymbolToWmo('rainshowers_day'), 81);
+      expect(metSymbolToWmo('lightrainshowers_day'), 80);
+      expect(metSymbolToWmo('heavyrainshowers_night'), 82);
+      expect(metSymbolToWmo('lightsnow'), 71);
+      expect(metSymbolToWmo('snow'), 73);
+      expect(metSymbolToWmo('heavysnow'), 75);
+      expect(metSymbolToWmo('snowshowers_day'), 85);
+      expect(metSymbolToWmo('heavy snowshowers_night'), 86);
+      expect(metSymbolToWmo('sleet'), 66);
+      expect(metSymbolToWmo('heavysleet'), 67);
+      expect(metSymbolToWmo('rainandthunder'), 95);
+      expect(metSymbolToWmo('unknown_code'), 2);
+    });
+
+    test('枚举 id 往返与未知值回退默认项', () {
+      for (final api in WeatherApi.values) {
+        expect(WeatherApi.fromId(api.id), api);
+      }
+      expect(WeatherApi.fromId(null), WeatherApi.openMeteo);
+      expect(WeatherApi.fromId('not-exists'), WeatherApi.openMeteo);
+      expect(WeatherApi.values.every((a) => a.host.isNotEmpty && a.attribution.contains('数据来源')), isTrue);
+      expect(WeatherApi.openMeteo.hasAirQuality, isTrue);
+      expect(WeatherApi.wttrIn.hasAirQuality, isFalse);
+      expect(WeatherApi.metNorway.hasMinutely, isFalse);
+
+      for (final p in IpGeoProvider.values) {
+        expect(IpGeoProvider.fromId(p.id), p);
+        expect(p.endpoint.startsWith('https://'), isTrue);
+      }
+      expect(IpGeoProvider.fromId(null), IpGeoProvider.ipwhois);
+      expect(IpGeoProvider.fromId('nope'), IpGeoProvider.ipwhois);
+    });
+
+    test('AppSettings 的 weatherApi / geoProvider 可序列化往返，旧数据回退默认值', () {
+      const s = AppSettings(weatherApi: WeatherApi.wttrIn, geoProvider: IpGeoProvider.geojs);
+      final restored = AppSettings.fromJson(s.toJson());
+      expect(restored.weatherApi, WeatherApi.wttrIn);
+      expect(restored.geoProvider, IpGeoProvider.geojs);
+
+      final legacy = AppSettings.fromJson(const {'tempUnit': 'celsius'});
+      expect(legacy.weatherApi, WeatherApi.openMeteo);
+      expect(legacy.geoProvider, IpGeoProvider.ipwhois);
     });
   });
 

@@ -1,5 +1,7 @@
-/// 应用设置：单位制、主题、主界面卡片显示。
+/// 应用设置：单位制、主题、主界面卡片显示、天气与定位数据源。
 library;
+
+import 'data_sources.dart';
 
 enum TempUnit { celsius, fahrenheit }
 
@@ -51,6 +53,8 @@ class AppSettings {
     this.themeMode = AppThemeMode.system,
     this.hiddenSections = const <String>{},
     this.backgroundService = true,
+    this.weatherApi = WeatherApi.openMeteo,
+    this.geoProvider = IpGeoProvider.ipwhois,
   });
 
   final TempUnit tempUnit;
@@ -63,6 +67,12 @@ class AppSettings {
   /// Android：是否开启天气常驻通知（前台服务），并让后台小组件与闹钟保持调度。
   final bool backgroundService;
 
+  /// 天气接口（仅免 API Key 的公开接口）。
+  final WeatherApi weatherApi;
+
+  /// IP 粗略定位服务。
+  final IpGeoProvider geoProvider;
+
   bool isSectionVisible(String id) => !hiddenSections.contains(id);
 
   AppSettings copyWith({
@@ -73,6 +83,8 @@ class AppSettings {
     AppThemeMode? themeMode,
     Set<String>? hiddenSections,
     bool? backgroundService,
+    WeatherApi? weatherApi,
+    IpGeoProvider? geoProvider,
   }) =>
       AppSettings(
         tempUnit: tempUnit ?? this.tempUnit,
@@ -82,6 +94,8 @@ class AppSettings {
         themeMode: themeMode ?? this.themeMode,
         hiddenSections: hiddenSections ?? this.hiddenSections,
         backgroundService: backgroundService ?? this.backgroundService,
+        weatherApi: weatherApi ?? this.weatherApi,
+        geoProvider: geoProvider ?? this.geoProvider,
       );
 
   Map<String, dynamic> toJson() => {
@@ -92,6 +106,8 @@ class AppSettings {
         'themeMode': themeMode.name,
         'hiddenSections': hiddenSections.toList(),
         'backgroundService': backgroundService,
+        'weatherApi': weatherApi.name,
+        'geoProvider': geoProvider.name,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> j) => AppSettings(
@@ -104,5 +120,7 @@ class AppSettings {
             AppThemeMode.values.firstWhere((e) => e.name == j['themeMode'], orElse: () => AppThemeMode.system),
         hiddenSections: ((j['hiddenSections'] as List?) ?? []).map((e) => e.toString()).toSet(),
         backgroundService: j['backgroundService'] as bool? ?? true,
+        weatherApi: WeatherApi.fromId(j['weatherApi']?.toString()),
+        geoProvider: IpGeoProvider.fromId(j['geoProvider']?.toString()),
       );
 }

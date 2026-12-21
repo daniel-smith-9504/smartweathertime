@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/app_settings.dart';
+import '../../models/data_sources.dart';
 import '../../services/native_bridge.dart';
 import '../../state/app_scope.dart';
 import '../../widgets/common.dart';
@@ -153,6 +154,11 @@ class SettingsPage extends StatelessWidget {
           ),
           const SizedBox(height: 20),
 
+          // ---------------- 天气数据源 ----------------
+          const _GroupTitle(title: '天气数据源', subtitle: '自行选择天气接口与 IP 定位服务，全部免费且无需 API Key'),
+          const _DataSourceSection(),
+          const SizedBox(height: 20),
+
           // ---------------- 后台运行与通知（仅 Android 原生能力） ----------------
           if (NativeBridge.supported) ...[
             const _GroupTitle(title: '后台运行与通知', subtitle: '系统闹钟、天气常驻通知、桌面小组件与自启动保护'),
@@ -165,14 +171,24 @@ class SettingsPage extends StatelessWidget {
           BreezyCard(
             padding: const EdgeInsets.all(16),
             child: Column(
-              children: const [
-                _InfoRow(icon: Icons.cloud_outlined, title: '天气数据', detail: 'Open-Meteo 免费开源气象 API（预报、空气质量、地理编码），无需 API Key。'),
-                SizedBox(height: 12),
-                _InfoRow(icon: Icons.privacy_tip_outlined, title: '定位方式', detail: '通过 IP 粗略定位，不申请 GPS 权限；也可以手动搜索并添加任意城市。'),
-                SizedBox(height: 12),
-                _InfoRow(icon: Icons.sync_rounded, title: '自动刷新', detail: '天气数据 10 分钟后视为过期；应用打开期间每 5 分钟检查并静默刷新，也支持下拉手动刷新。'),
-                SizedBox(height: 12),
-                _InfoRow(icon: Icons.phone_android_rounded, title: '本地存储', detail: '城市、设置、日程、闹钟与世界时钟仅保存在本机，不上传任何个人数据。'),
+              children: [
+                _InfoRow(
+                  icon: Icons.cloud_outlined,
+                  title: '天气数据',
+                  detail:
+                      '当前使用 ${settings.weatherApi.label}（${settings.weatherApi.host}）；城市搜索使用 Open-Meteo 地理编码。全部为免费、无需 API Key 的公开接口，可在上方「天气数据源」中随时更换。',
+                ),
+                const SizedBox(height: 12),
+                _InfoRow(
+                  icon: Icons.privacy_tip_outlined,
+                  title: '定位方式',
+                  detail:
+                      '当前使用 ${settings.geoProvider.label} 通过 IP 粗略定位，不申请 GPS 权限；也可以手动搜索并添加任意城市。',
+                ),
+                const SizedBox(height: 12),
+                const _InfoRow(icon: Icons.sync_rounded, title: '自动刷新', detail: '天气数据 10 分钟后视为过期；应用打开期间每 5 分钟检查并静默刷新，也支持下拉手动刷新。'),
+                const SizedBox(height: 12),
+                const _InfoRow(icon: Icons.phone_android_rounded, title: '本地存储', detail: '城市、设置、日程、闹钟与世界时钟仅保存在本机，不上传任何个人数据。'),
               ],
             ),
           ),
@@ -205,7 +221,7 @@ class SettingsPage extends StatelessWidget {
                       Text('晴时 SmartWeatherTime', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: scheme.onSurface)),
                       const SizedBox(height: 3),
                       Text(
-                        '版本 1.1.0 · 天气、日历、时钟三合一',
+                        '版本 1.2.0 · 天气、日历、时钟三合一',
                         style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
                       ),
                       const SizedBox(height: 2),
@@ -265,6 +281,186 @@ class SettingsPage extends StatelessWidget {
       default:
         return Icons.widgets_outlined;
     }
+  }
+}
+
+/// 天气数据源设置区：天气接口 + IP 定位服务（均只列出免费、无需 API Key 的公开接口）。
+class _DataSourceSection extends StatelessWidget {
+  const _DataSourceSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final settings = app.settings;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        BreezyCard(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _FieldLabel(
+                title: '天气接口',
+                subtitle: '当前：${settings.weatherApi.label} · ${settings.weatherApi.tagline}',
+              ),
+              const SizedBox(height: 4),
+              for (var i = 0; i < WeatherApi.values.length; i++) ...[
+                if (i > 0) Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.45)),
+                _ChoiceTile(
+                  selected: settings.weatherApi == WeatherApi.values[i],
+                  title: WeatherApi.values[i].label,
+                  badge: WeatherApi.values[i].tagline,
+                  subtitle: WeatherApi.values[i].description,
+                  footnote: '接口地址：${WeatherApi.values[i].host}',
+                  onTap: () {
+                    final api = WeatherApi.values[i];
+                    if (app.settings.weatherApi == api) return;
+                    app.updateSettings(app.settings.copyWith(weatherApi: api));
+                  },
+                ),
+              ],
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(6, 10, 6, 0),
+          child: Text(
+            '切换后立即用新接口重新获取所有城市的天气。wttr.in 与 MET Norway 不提供空气质量与分钟级降水，对应卡片会显示「暂无数据」或自动隐藏；Android 常驻通知 / 桌面小组件的后台自动刷新目前仅支持 Open-Meteo，应用打开时会同步所选接口的最新数据。浏览器（Web）中 wttr.in 与 MET Norway 可能受跨域限制，推荐在 Android 端使用。',
+            style: TextStyle(fontSize: 11.5, height: 1.5, color: scheme.onSurfaceVariant),
+          ),
+        ),
+        const SizedBox(height: 16),
+        BreezyCard(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _FieldLabel(
+                title: 'IP 定位服务',
+                subtitle: '当前：${settings.geoProvider.label}（${settings.geoProvider.host}）',
+              ),
+              const SizedBox(height: 4),
+              for (var i = 0; i < IpGeoProvider.values.length; i++) ...[
+                if (i > 0) Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.45)),
+                _ChoiceTile(
+                  selected: settings.geoProvider == IpGeoProvider.values[i],
+                  title: IpGeoProvider.values[i].label,
+                  subtitle: IpGeoProvider.values[i].description,
+                  footnote: IpGeoProvider.values[i].endpoint,
+                  onTap: () {
+                    final provider = IpGeoProvider.values[i];
+                    if (app.settings.geoProvider == provider) return;
+                    app.updateSettings(app.settings.copyWith(geoProvider: provider));
+                  },
+                ),
+              ],
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(6, 10, 6, 0),
+          child: Text(
+            '仅影响「使用我的位置」与首次启动时的自动定位：只请求所选中的服务，失败时直接提示定位失败，不会悄悄改用其他定位接口。城市搜索（地理编码）仍由 Open-Meteo 提供；所有定位服务均为免费、无需 API Key 的公开接口，部分有频率限制。',
+            style: TextStyle(fontSize: 11.5, height: 1.5, color: scheme.onSurfaceVariant),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 单选样式的数据源选项。
+class _ChoiceTile extends StatelessWidget {
+  const _ChoiceTile({
+    required this.selected,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.badge,
+    this.footnote,
+  });
+
+  final bool selected;
+  final String title;
+  final String? badge;
+  final String subtitle;
+  final String? footnote;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 1),
+              child: Icon(
+                selected ? Icons.radio_button_checked_rounded : Icons.radio_button_unchecked_rounded,
+                size: 22,
+                color: selected ? scheme.primary : scheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          title,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: selected ? scheme.primary : scheme.onSurface,
+                          ),
+                        ),
+                      ),
+                      if (badge != null) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: scheme.primary.withValues(alpha: 0.10),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            badge!,
+                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: scheme.primary, height: 1.2),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(subtitle, style: TextStyle(fontSize: 12, height: 1.45, color: scheme.onSurfaceVariant)),
+                  if (footnote != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      footnote!,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.onSurfaceVariant.withValues(alpha: 0.85),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

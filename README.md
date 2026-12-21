@@ -4,6 +4,8 @@
 
 在 Android 上（v1.1.0 新增），晴时进一步接入了系统级后台能力：**锁屏 / 后台也能响的系统闹钟**、参考 Breezy Weather 的**天气常驻通知**与 **4×2 桌面小组件**，并内置一套类似 [Don't kill my app!](https://dontkillmyapp.com) 的**后台运行保护引导页**，帮助用户在小米、华为、OPPO、vivo、三星等厂商系统里给应用放行。
 
+**v1.2.0 新增：数据源可自选。** 天气接口可在 **Open-Meteo / wttr.in / MET Norway** 三款免费、无需 API Key 的公开接口之间切换；IP 定位服务可在 **ipwho.is / ip.sb / GeoJS / ipinfo.io / ipapi.is** 五款服务之间切换，全部在应用内「设置 → 天气数据源」完成。
+
 应用基于 **Flutter 3.50（Dart 3.14）** 开发，一套代码同时面向 Android、iOS、Web 与桌面端（原生后台能力仅 Android 生效，其他平台自动降级为纯 Flutter 实现）。
 
 ---
@@ -22,6 +24,7 @@
 - **详细指标与生活建议**：体感、气压、能见度、露点、阵风、云量、降水、紫外线等 8 项指标；穿衣、雨伞、运动、晾晒、防晒、空气 6 类生活建议。
 - **多城市管理**：搜索防抖 + 热门城市快捷添加；支持定位当前城市、删除、长按拖拽排序。
 - **可定制设置**：主题（跟随系统 / 浅色 / 深色）、温度（°C / °F）、风速（km/h、m/s、mph）、气压（hPa、mmHg、inHg）、时间格式（24 / 12 小时）、主页 7 个卡片的显示开关。
+- **可自选数据源（v1.2.0）**：天气接口可选 Open-Meteo（默认，含空气质量与分钟级降水）、wttr.in（轻量，3 天预报）、MET Norway（逐小时、约 7 天预报）；切换后立即用新接口重新拉取全部城市，主页顶部与底部的数据来源标注同步更新，不支持的卡片（空气质量、分钟级降水、日出日落）自动隐藏或显示占位。IP 定位服务可选 ipwho.is（默认，返回中文城市名）、ip.sb、GeoJS、ipinfo.io、ipapi.is，只请求所选服务、失败直接提示，不会偷偷回退到其他接口。
 
 ### 📅 日历
 
@@ -41,7 +44,7 @@
 
 ### 🔔 Android 原生后台能力（v1.1.0 新增，参考 Breezy Weather）
 
-- **天气常驻通知**：前台服务维持一条低打扰的常驻通知，实时显示当前城市、温度、天气现象、高低温、空气质量与更新时间，带「刷新」按钮；约每 30 分钟（服务内每 10 分钟检查，数据超过 25 分钟视为过期）自动向 Open-Meteo 拉取最新数据。可在「设置 → 后台运行与通知 → 天气常驻通知」随时关闭。
+- **天气常驻通知**：前台服务维持一条低打扰的常驻通知，实时显示当前城市、温度、天气现象、高低温、空气质量与更新时间，带「刷新」按钮；约每 30 分钟（服务内每 10 分钟检查，数据超过 25 分钟视为过期）自动向 Open-Meteo 拉取最新数据，通知底部会标注当前数据来源。可在「设置 → 后台运行与通知 → 天气常驻通知」随时关闭。若在应用内选择了 wttr.in 或 MET Norway，通知与小组件仍会同步应用内刷新后的数据，但后台定时自动刷新目前仅支持 Open-Meteo。
 - **桌面小组件（4×2）**：Breezy 风格的蓝天下拉渐变小卡片，展示城市、当前温度、天气图标与文案、高低温、空气质量与更新时间，点击打开应用，点击右上角可立即刷新；支持在「设置 → 后台运行与通知 → 桌面小组件」一键请求固定到桌面（不支持的桌面会提示长按桌面手动添加）。
 - **后台运行保护引导页（Don't kill my app）**：按「允许通知 → 忽略电池优化 → 允许自启动与后台运行 → 允许全屏闹钟提醒 → 最近任务界面加锁」五步给出可操作清单，实时检测每一项的授权状态；根据机型自动匹配小米 / 红米（MIUI · HyperOS）、华为 / 荣耀、OPPO / 一加 / realme、vivo / iQOO、三星、魅族、原生 Android 的厂商设置路径，并可一键跳转到系统对应页或 dontkillmyapp.com 对应厂商说明页。
 - **开机自恢复**：开机、时间 / 时区变更、应用更新或精确闹钟权限变化后自动重新调度闹钟并恢复常驻服务。
@@ -134,7 +137,7 @@ flutter build apk --release
 flutter build ios --release
 ```
 
-APK 产物位于 `build/app/outputs/flutter-apk/app-release.apk`。v1.1.0 的构建产物同时放在仓库的 [`release/晴时-v1.1.0.apk`](release/)，可直接下载安装（见下方「安装 APK」）。
+APK 产物位于 `build/app/outputs/flutter-apk/app-release.apk`。v1.2.0 的构建产物同时放在仓库的 [`release/晴时-v1.2.0.apk`](release/)，可直接下载安装（见下方「安装 APK」）；旧版 `release/晴时-v1.1.0.apk` 仍保留。
 
 Web 构建产物位于 `build/web/`，可直接用任意静态服务器托管：
 
@@ -147,7 +150,7 @@ python3 -m http.server 8765 --directory build/web
 
 ```bash
 flutter analyze   # 0 issues
-flutter test      # 113 个单元测试与组件测试
+flutter test      # 133 个单元测试与组件测试
 ```
 
 ---
@@ -158,7 +161,7 @@ flutter test      # 113 个单元测试与组件测试
 
 ### 安装 APK
 
-1. 取到 `release/晴时-v1.1.0.apk`（或自行构建的 `build/app/outputs/flutter-apk/app-release.apk`）传到 Android 手机（Android 7.0 / API 24 及以上）。
+1. 取到 `release/晴时-v1.2.0.apk`（或自行构建的 `build/app/outputs/flutter-apk/app-release.apk`）传到 Android 手机（Android 7.0 / API 24 及以上）。
 2. 点击安装；首次安装需在系统弹窗里允许「安装未知来源应用」。
 3. 首次启动会请求**通知权限**，请选择允许；随后在「设置 → 后台运行与通知」或闹钟页顶部的提示条进入**后台运行保护**引导页，按清单逐项放行。
 
@@ -170,7 +173,7 @@ flutter test      # 113 个单元测试与组件测试
 | --- | --- | --- |
 | 后台 / 锁屏闹钟 | `AlarmManager.setAlarmClock()` 精确定时并显示系统闹钟图标；`AlarmReceiver` 触发 → `AlarmRingActivity` 全屏响铃（点亮屏幕、系统闹钟铃声循环、震动），同时发高优先级全屏通知兜底 | `AlarmScheduler.kt`、`AlarmReceiver.kt`、`AlarmRing.kt`、`AlarmRingActivity.kt` |
 | 稍后提醒 / 停止 | 响铃界面的操作写入 `NativeStore` 待办队列并立即重排下一次闹钟；应用回到前台时 `AppState.syncWithNativeOnResume()` 合并回 Dart 状态并持久化 | `AlarmRingActivity.kt`、`NativeStore.kt`、`lib/state/app_state.dart` |
-| 天气常驻通知 | 前台服务（`foregroundServiceType="specialUse"`）持有低打扰常驻通知，每 10 分钟检查一次、数据超过 25 分钟用 Open-Meteo 刷新并更新通知 | `WeatherKeepAliveService.kt`、`WeatherNative.kt`、`WeatherUi.kt` |
+| 天气常驻通知 | 前台服务（`foregroundServiceType="specialUse"`）持有低打扰常驻通知，每 10 分钟检查一次、数据超过 25 分钟用 Open-Meteo 刷新并更新通知；通知文案读取应用同步的 `api` / `sourceLabel`，选择其他数据源时不覆盖应用内数据 | `WeatherKeepAliveService.kt`、`WeatherNative.kt`、`WeatherUi.kt` |
 | 桌面小组件 4×2 | `AppWidgetProvider` + `RemoteViews`，30 分钟系统心跳 + 过期自动拉取；点击卡片打开应用、点击刷新图标立即更新 | `WeatherWidgetProvider.kt`、`ActionReceiver.kt`、`res/layout/widget_weather.xml` |
 | Don't kill my app 引导 | 引导页五步清单 + 厂商自带管理页的 Intent 跳转 + dontkillmyapp.com 说明页 | `lib/screens/weather/background_guide_page.dart`、`NativeBridge.kt` |
 | 开机自恢复 | 监听 `BOOT_COMPLETED`、`TIME_SET`、`TIMEZONE_CHANGED`、`MY_PACKAGE_REPLACED`、`SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED` 重新排程 | `BootReceiver.kt` |
@@ -220,13 +223,14 @@ lib/
 ├── models/
 │   ├── weather.dart          # WeatherData / CurrentWeather / HourlyPoint / DailyPoint / MinutelyPoint / AirQuality
 │   ├── city.dart             # 城市（缓存键按坐标三位小数）
-│   ├── app_settings.dart     # 单位、主题、隐藏卡片等设置
+│   ├── app_settings.dart     # 单位、主题、隐藏卡片、天气接口与定位服务选择等设置
+│   ├── data_sources.dart     # WeatherApi（Open-Meteo / wttr.in / MET Norway）与 IpGeoProvider（5 家 IP 定位服务）枚举
 │   ├── calendar_event.dart   # 日程
 │   ├── alarm.dart            # 闹钟（重复规则、稍后提醒、shouldRing 判定）
 │   └── world_clock_city.dart # 预置全球城市表
 ├── services/
-│   ├── weather_service.dart  # Open-Meteo 预报 + 空气质量（并行请求、错误文案归一）
-│   ├── geo_service.dart      # 城市搜索（地理编码）与 IP 定位
+│   ├── weather_service.dart  # 多数据源天气服务：Open-Meteo（预报+空气质量）/ wttr.in / MET Norway，统一为 WeatherData 并归一错误文案
+│   ├── geo_service.dart      # 城市搜索（Open-Meteo 地理编码）与可切换的 IP 定位（5 家服务，只请求所选服务、不回退）
 │   ├── native_bridge.dart    # Android 原生能力桥接（MethodChannel：闹钟、常驻通知、小组件、权限与厂商设置）
 │   └── storage.dart          # SharedPreferences 持久化封装（JSON 读写容错）
 ├── state/
@@ -271,10 +275,10 @@ test/
 ├── formatters_test.dart      # 各类单位与日期格式化
 ├── weather_utils_test.dart   # 风级、AQI、月相、降水摘要、生活建议
 ├── lunar_utils_test.dart     # 农历、节气、节日、宜忌
-├── services_test.dart        # MockClient 驱动的接口解析与容错
+├── services_test.dart        # MockClient 驱动的接口解析与容错（Open-Meteo / wttr.in / MET Norway / 5 家 IP 定位 / 枚举与设置序列化）
 ├── app_state_test.dart       # 状态管理：初始化、城市增删排序、刷新失败回退、日程/闹钟/世界时钟
 ├── native_bridge_test.dart   # 原生桥接：平台降级、状态解析、方法与参数透传、闹钟变更解析、异常容错
-├── background_guide_test.dart# 后台运行保护引导页、设置页后台分区、AppState ↔ 原生同步（闹钟载荷、天气载荷、稍后提醒/停止合并）
+├── background_guide_test.dart# 后台运行保护引导页、设置页后台分区与数据源切换、AppState ↔ 原生同步（闹钟载荷、天气载荷、稍后提醒/停止合并）
 └── widget_test.dart          # 组件冒烟：三页渲染、错误态重试、深色主题、新建日程与闹钟
 ```
 
@@ -283,29 +287,47 @@ test/
 - 单一 `AppState`（`ChangeNotifier`）持有全部业务状态，通过 `AppScope.of(context)` 读取；UI 只调用其方法，不直接触网。
 - 启动时从 `SharedPreferences` 恢复设置、城市、天气缓存、日程、闹钟与世界时钟；无城市时先尝试 IP 定位，失败回退默认城市**北京**。
 - 天气数据优先展示本地缓存（10 分钟内视为新鲜），后台静默刷新，成功后写回缓存；刷新失败保留旧数据并记录错误文案。应用在前台时每 5 分钟自动刷新当前城市。
-- 切换单位 / 主题等设置即时生效并持久化。
+- 切换单位 / 主题等设置即时生效并持久化；切换天气接口时把 `WeatherApi` 写入 `WeatherService.api` 并强制重拉全部城市，切换 IP 定位服务时写入 `GeoService.ipProvider`，下次定位即生效。
 
 ---
 
 ## 🌐 数据来源
 
-| 用途 | 服务 | 说明 |
-| --- | --- | --- |
-| 天气预报 | [Open-Meteo Forecast API](https://open-meteo.com/en/docs) | 当前、逐小时（48h）、逐日（7d）、分钟级降水（15 分钟 × 12），无需 API Key |
-| 空气质量 | [Open-Meteo Air Quality API](https://open-meteo.com/en/docs/air-quality-api) | US AQI 与六项污染物，无需 API Key；失败时不阻塞天气预报展示 |
-| 城市搜索 | [Open-Meteo Geocoding API](https://open-meteo.com/en/docs/geocoding-api) | 中文城市名搜索；热门城市列表内置于应用 |
-| IP 定位 | [ipwho.is](https://ipwho.is/) → [ipapi.co](https://ipapi.co/) 回退 | 仅用于获取大致城市与坐标 |
-| 农历 / 节气 | [`lunar`](https://pub.dev/packages/lunar)（Dart 包） | 本地计算，无网络请求 |
-| 时区 | [`timezone`](https://pub.dev/packages/timezone)（IANA 时区库） | 本地计算世界时钟 |
+所有数据源均为**免费、无需 API Key** 的公开接口，可在应用内「设置 → 天气数据源」随时切换；具体限额以各服务官网为准。
 
-Open-Meteo 数据采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 许可，使用本应用时请保留对 Open-Meteo 的署名。
+| 用途 | 可选服务 | 说明 |
+| --- | --- | --- |
+| 天气预报（默认） | [Open-Meteo Forecast API](https://open-meteo.com/en/docs) | 当前、逐小时（48h）、逐日（7d）、分钟级降水（15 分钟 × 12），功能最全 |
+| 天气预报（可选） | [wttr.in](https://wttr.in/) `?format=j1` | 轻量，3 天预报、每 3 小时一个节点；含日出日落；不含空气质量与分钟级降水 |
+| 天气预报（可选） | [MET Norway Locationforecast 2.0](https://api.met.no/weatherapi/locationforecast/2.0) | 约 65 小时逐小时 + 延伸预报，本地聚合为最多 7 天；需带 User-Agent；不含空气质量、分钟级降水与日出日落 |
+| 空气质量 | [Open-Meteo Air Quality API](https://open-meteo.com/en/docs/air-quality-api) | US AQI 与六项污染物，仅在天气接口为 Open-Meteo 时提供；失败时不阻塞天气预报展示 |
+| 城市搜索 | [Open-Meteo Geocoding API](https://open-meteo.com/en/docs/geocoding-api) | 中文城市名搜索；不随天气接口切换；热门城市列表内置于应用 |
+| IP 定位（可选） | [ipwho.is](https://ipwho.is/)（默认，中文城市名）、[ip.sb](https://api.ip.sb/geoip)、[GeoJS](https://get.geojs.io/)、[ipinfo.io](https://ipinfo.io/)、[ipapi.is](https://api.ipapi.is/) | 仅用于获取大致城市与坐标；只请求所选服务，不回退 |
+| 农历 / 节气 | [`lunar`](https://pub.dev/packages/lunar)（Dart 包） | 本地计算，无网络请求 |
+| 时区 | [`timezone`](https://pub.dev/packages/timezone)（IANA 时区库） | 本地计算世界时钟与数据源时区换算 |
+
+> 实际测试中 [ipapi.co](https://ipapi.co/) 与 freeipapi.com 在部分网络下会超时，因此未列入可选定位服务。
+> Open-Meteo 与 MET Norway 数据采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 许可，wttr.in 数据来自 WorldWeatherOnline；使用本应用时请保留下方数据来源署名。
+
+### 数据源可切换（v1.2.0）
+
+| 天气接口 | 默认 | 空气质量 | 分钟级降水 | 日出日落 | 特色 |
+| --- | --- | --- | --- | --- | --- |
+| Open-Meteo | ✅ | ✅ | ✅ | ✅ | 功能最全 · 推荐，支持 Android 后台自动刷新 |
+| wttr.in | | — | — | ✅ | 轻量 · 3 天预报 |
+| MET Norway | | — | — | — | 逐小时 · 7 天预报 |
+
+- 在「设置 → 天气数据源」点选即可切换；天气页顶部「数据来源 XXX」、底部署名、常驻通知与小组件上的来源标注都会随之更新。
+- 切换天气接口后立即用新接口重新拉取所有城市；新接口不提供的数据卡片（空气质量、分钟级降水）会自动隐藏或显示「暂无数据」。
+- wttr.in 与 MET Norway 在部分浏览器中可能受跨域（CORS）限制，推荐在 Android 端使用。
+- 原生常驻通知 / 小组件的**后台定时刷新**目前只支持 Open-Meteo：选择其他接口时原生层不会用 Open-Meteo 覆盖你的数据，应用打开时的刷新会照常同步到通知与小组件。
 
 ---
 
 ## 🔒 隐私说明
 
-- **天气、空气质量、城市搜索**请求只发送所选城市的经纬度或搜索关键词至 Open-Meteo，不含任何账号或设备标识。
-- **IP 定位**仅在首次启动或用户主动点击「使用我的位置」时请求一次，用于获取粗略城市；不采集 GPS 精确位置。
+- **天气、空气质量**请求只发送所选城市的经纬度至你选中的天气接口（默认 Open-Meteo；也可选 wttr.in / MET Norway）；**城市搜索**只把关键词发给 Open-Meteo 地理编码；均不含任何账号或设备标识。
+- **IP 定位**仅在首次启动或用户主动点击「使用我的位置」时向你选中的定位服务（默认 ipwho.is；也可选 ip.sb / GeoJS / ipinfo.io / ipapi.is）请求一次，用于获取粗略城市；不采集 GPS 精确位置，也不会先请求其他定位服务再回退。
 - 设置、城市列表、日程、闹钟、世界时钟与最近的天气缓存**全部保存在本机**（Web 为浏览器 `localStorage`，移动端为应用私有存储），不经过任何自有服务器，卸载或清除站点数据即全部删除。
 - 应用**没有**埋点、广告、统计或第三方 SDK；网络请求仅限上表所列服务。
 
@@ -318,7 +340,9 @@ Open-Meteo 数据采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/
 - **厂商设置页跳转是尽力而为**：不同 ROM 与版本的管理页组件名可能变化，`NativeBridge.openAutoStartSettings()` 依次尝试常见入口，全部失败时退回应用详情页并提示手动路径，同时提供 dontkillmyapp.com 对应厂商说明。
 - **原生后台能力未在真机实测**：当前仓库完成了 `flutter analyze`（0 issues）、全部自动化测试（含原生桥接 Mock、引导页与同步逻辑组件测试）以及 Release APK 构建与 `aapt2` / `apksigner` 产物校验；但受限于开发环境没有 Android 真机或模拟器，AlarmManager 响铃、全屏闹钟界面、常驻通知与桌面小组件的运行时表现未经真机验证，建议安装 APK 后按引导页逐项实测。
 - **APK 使用 debug 签名**：便于直接安装体验，不适合直接上架。
-- **IP 定位为粗略定位**：依赖第三方服务可用性；在部分网络环境（如跨域受限的浏览器或服务限流）下会失败并自动回退到北京，同时以 SnackBar 提示，不会影响其他功能。
+- **IP 定位为粗略定位**：依赖所选第三方服务的可用性；在部分网络环境（如跨域受限的浏览器或服务限流）下会失败，此时首次启动回退到默认城市北京、手动定位则以 SnackBar 提示，不会影响其他功能；应用不会自动改用其他定位接口。
+- **数据源差异**：wttr.in 只提供 3 天预报与 3 小时间隔，MET Norway 不提供空气质量、分钟级降水与日出日落，且其逐日数据由应用按当地日期聚合；各公开接口均有频率限制，遇到 429 时会提示稍后再试或切换其他数据源。
+- **后台自动刷新仅支持 Open-Meteo**：选择 wttr.in 或 MET Norway 时，Android 常驻通知与桌面小组件不会在后台定时拉取，而是保持应用内最近一次同步的数据，打开应用刷新后自动更新。
 - **逐小时预报最多请求 48 小时、未来 7 天**，缓存 10 分钟后视为过期。
 - 月相采用平均朔望月推算，月龄与真实值存在 ±0.5 天左右的偏差，用于展示名称与照明比例足够。
 - 分钟级降水为 15 分钟粒度的短临预报，与所有短临预报一样存在不确定性，仅供参考。
@@ -330,4 +354,12 @@ Open-Meteo 数据采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/
 
 ## 📄 许可
 
-应用源码以 MIT 许可开源。第三方数据与依赖遵循各自许可：Open-Meteo（CC BY 4.0）、`lunar`、`timezone`、`http`、`shared_preferences`、`intl`、`material_ui`、`cupertino_icons`。
+应用源码以 MIT 许可开源。第三方数据与依赖遵循各自许可：Open-Meteo（CC BY 4.0）、MET Norway（CC BY 4.0）、wttr.in（WorldWeatherOnline 数据）、`lunar`、`timezone`、`http`、`shared_preferences`、`intl`、`material_ui`、`cupertino_icons`。
+
+---
+
+## 🗒 版本记录
+
+- **v1.2.0**（当前）：天气接口可自选（Open-Meteo / wttr.in / MET Norway，均为免 API Key 公开接口）；IP 定位服务可自选（ipwho.is / ip.sb / GeoJS / ipinfo.io / ipapi.is，不再自动回退）；设置页新增「天气数据源」分区，天气页、常驻通知与桌面小组件标注当前数据来源；新增数据源解析与切换测试。
+- **v1.1.0**：Android 原生后台能力——系统闹钟（AlarmManager + 全屏响铃界面）、天气常驻通知、4×2 桌面小组件、Don't kill my app 后台运行保护引导页、开机自恢复。
+- **v1.0.0**：首个版本——Breezy 风格天气、含农历与日程的日历、世界时钟 / 秒表 / 计时器 / 闹钟。

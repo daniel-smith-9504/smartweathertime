@@ -60,6 +60,9 @@ class AppState extends ChangeNotifier {
     if (rawSettings is Map<String, dynamic>) {
       settings = AppSettings.fromJson(rawSettings);
     }
+    // 把用户选择的数据源应用到天气与定位服务（先于首次定位与天气拉取）。
+    _weatherService.api = settings.weatherApi;
+    _geoService.ipProvider = settings.geoProvider;
 
     final rawCities = _storage.readJson(Storage.kCities);
     if (rawCities is List) {
@@ -179,7 +182,7 @@ class AppState extends ChangeNotifier {
     _errors.remove(key);
     if (!silent) notifyListeners();
     try {
-      final data = await _weatherService.fetchWeather(city.latitude, city.longitude);
+      final data = await _weatherService.fetchWeather(city.latitude, city.longitude, timezone: city.timezone);
       _weather[key] = data;
       _refreshedThisSession.add(key);
       _errors.remove(key);
@@ -320,9 +323,20 @@ class AppState extends ChangeNotifier {
   // ---------------------------------------------------------------------------
 
   Future<void> updateSettings(AppSettings next) async {
+    final prev = settings;
+    final apiChanged = next.weatherApi != prev.weatherApi;
     settings = next;
+    _weatherService.api = next.weatherApi;
+    _geoService.ipProvider = next.geoProvider;
     notifyListeners();
     await _storage.writeJson(Storage.kSettings, settings.toJson());
+    if (apiChanged) {
+      // 切换天气接口后，用新接口重新拉取所有城市（先保留旧数据展示，拉取成功后替换）。
+      _refreshedThisSession.clear();
+      for (final c in List<City>.from(cities)) {
+        unawaited(refreshCity(c, force: true, silent: true));
+      }
+    }
     // 单位变化会影响通知 / 小组件里的温度展示；常驻服务开关同步启停前台服务。
     // 原生同步不阻塞界面：即使系统暂时无响应，设置本身也已保存并生效。
     unawaited(_pushNativeWeather());
@@ -539,6 +553,8 @@ class AppState extends ChangeNotifier {
       'summary': w.minutely.isEmpty ? '' : WeatherUtils.nowcastSummary(minutely),
       'tempUnit': settings.tempUnit.name,
       'windUnit': settings.windUnit.name,
+      'api': settings.weatherApi.id,
+      'sourceLabel': settings.weatherApi.label,
       'updatedAt': w.fetchedAt.millisecondsSinceEpoch,
     };
     await NativeBridge.setWeather(jsonEncode(payload));

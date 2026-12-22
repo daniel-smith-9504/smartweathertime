@@ -119,6 +119,45 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('点击「查看更多」进入 Breezy 风格天气情况详情页，支持切换体感与浮动目录', (tester) async {
+    await pumpApp(tester);
+
+    await tester.ensureVisible(find.text('查看更多'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.text('查看更多'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    // 详情页关键分区
+    expect(find.text('天气情况'), findsOneWidget);
+    expect(find.text('白天'), findsWidgets);
+    expect(find.text('夜间'), findsWidgets);
+    expect(find.text('实际温度'), findsOneWidget);
+    expect(find.text('体感温度'), findsOneWidget);
+    expect(find.text('供热度日'), findsOneWidget);
+    expect(find.text('降水概率'), findsOneWidget);
+    expect(find.text('风况'), findsOneWidget);
+    expect(find.text('空气质量'), findsOneWidget);
+    expect(find.text('日月升落'), findsOneWidget);
+
+    // 实际温度 → 体感温度
+    await tester.tap(find.text('体感温度'));
+    await tester.pump();
+    expect(find.textContaining('体感温度。'), findsOneWidget);
+
+    // 右下角浮动目录展开并跳转
+    await tester.tap(find.byIcon(Icons.thermostat_rounded).last);
+    await tester.pump();
+    expect(find.byIcon(Icons.close_rounded), findsOneWidget);
+    await tester.tap(find.text('风况').last);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byIcon(Icons.close_rounded), findsNothing);
+    expect(find.text('最大风速'), findsOneWidget);
+
+    await unmount(tester);
+  });
+
   testWidgets('接口返回 15 天时完整展示 15 天预报（不再截断为 7 天）', (tester) async {
     final weather = FakeWeatherService(results: [buildSampleWeather(dailyCount: 15)]);
     await pumpApp(tester, weather: weather);

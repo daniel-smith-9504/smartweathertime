@@ -553,6 +553,7 @@ class WeatherService {
       daily.add(DailyPoint(
         date: date,
         weatherCode: chinaWeatherIconToWmo(w['from']?.toString()),
+        nightWeatherCode: w['to'] == null ? null : chinaWeatherIconToWmo(w['to'].toString()),
         tempMax: _toDouble(t['from']),
         tempMin: _toDouble(t['to']),
         sunrise: sunrise,

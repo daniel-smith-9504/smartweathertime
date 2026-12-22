@@ -10,6 +10,7 @@ import '../../models/weather.dart';
 import '../../widgets/charts.dart';
 import '../../widgets/common.dart';
 import '../../widgets/weather_icon.dart';
+import 'weather_detail_page.dart';
 
 // =============================================================================
 // 分钟级降水
@@ -207,9 +208,22 @@ class DailyCard extends StatelessWidget {
             child: SectionTitle(
               icon: Icons.calendar_month_rounded,
               title: title,
-              trailing: Text(
-                '点击日期看详情',
-                style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant, fontWeight: FontWeight.w500),
+              trailing: InkWell(
+                onTap: () => showDailyDetailSheet(context, day: days.first, data: data, sky: sky),
+                borderRadius: BorderRadius.circular(12),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '查看更多',
+                        style: TextStyle(fontSize: 12, color: scheme.primary, fontWeight: FontWeight.w700),
+                      ),
+                      Icon(Icons.chevron_right_rounded, size: 17, color: scheme.primary),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
@@ -980,7 +994,7 @@ class LifeAdviceCard extends StatelessWidget {
 }
 
 // =============================================================================
-// 单日详情弹层
+// 单日详情：进入 Breezy 风格的「天气情况」整页（日期条、昼/夜温度、逐小时曲线、降水概率、供热度日等）
 // =============================================================================
 
 Future<void> showDailyDetailSheet(
@@ -989,119 +1003,18 @@ Future<void> showDailyDetailSheet(
   required WeatherData data,
   required SkyStyle sky,
 }) {
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: Theme.of(context).brightness == Brightness.dark
-        ? const Color(0xFF141D29)
-        : const Color(0xFFF7F9FC),
-    builder: (context) => _DailyDetailSheet(day: day, data: data),
-  );
-}
-
-class _DailyDetailSheet extends StatelessWidget {
-  const _DailyDetailSheet({required this.day, required this.data});
-
-  final DailyPoint day;
-  final WeatherData data;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final settings = _SettingsScope.of(context);
-    final today = data.cityNow();
-
-    final rows = <(IconData, String, String)>[
-      (Icons.thermostat_rounded, '体感温度', day.apparentMax == null
-          ? '—'
-          : '${Fmt.temp(day.apparentMin ?? day.apparentMax!, settings.tempUnit)} ~ ${Fmt.temp(day.apparentMax!, settings.tempUnit)}'),
-      (Icons.water_drop_outlined, '降水概率', '${(day.precipProbMax ?? 0).round()}%'),
-      (Icons.umbrella_outlined, '降水量', '${(day.precipSum ?? 0).toStringAsFixed(1)} mm'),
-      (Icons.timelapse_rounded, '降水时长', '${(day.precipHours ?? 0).round()} 小时'),
-      (Icons.air_rounded, '风速', day.windMax == null ? '—' : '${Fmt.wind(day.windMax!, settings.windUnit)} · ${WeatherUtils.windDirection(day.windDirDominant)}'),
-      (Icons.storm_rounded, '阵风', day.gustMax == null ? '—' : Fmt.wind(day.gustMax!, settings.windUnit)),
-      (Icons.wb_sunny_outlined, '紫外线最高', '${(day.uvMax ?? 0).round()} · ${WeatherUtils.uvLevel(day.uvMax).$1}'),
-      (Icons.wb_twilight_rounded, '日出 / 日落', '${day.sunrise == null ? '—' : Fmt.clock(day.sunrise!, true)} / ${day.sunset == null ? '—' : Fmt.clock(day.sunset!, true)}'),
-    ];
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              WeatherIllustration(kind: day.kind, size: 72, animate: false),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${Fmt.dayLabel(day.date, today)} · ${Fmt.monthDayWeek(day.date)}',
-                      style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: scheme.onSurface),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      day.label,
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: scheme.onSurfaceVariant),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
-                      children: [
-                        Text(
-                          Fmt.temp(day.tempMax ?? 0, settings.tempUnit),
-                          style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: Color(0xFFF08A4B)),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '/ ${Fmt.temp(day.tempMin ?? 0, settings.tempUnit)}',
-                          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: scheme.onSurfaceVariant),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Container(
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1B2635) : Colors.white,
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.5)),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: Column(
-              children: [
-                for (var i = 0; i < rows.length; i++) ...[
-                  if (i > 0) Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.45)),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Row(
-                      children: [
-                        Icon(rows[i].$1, size: 18, color: scheme.primary),
-                        const SizedBox(width: 10),
-                        Text(rows[i].$2, style: TextStyle(fontSize: 13.5, color: scheme.onSurfaceVariant, fontWeight: FontWeight.w500)),
-                        const Spacer(),
-                        Text(rows[i].$3, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: scheme.onSurface)),
-                      ],
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
+  final settings = _SettingsScope.of(context);
+  var index = data.daily.indexWhere((d) => Fmt.isSameDay(d.date, day.date));
+  if (index < 0) index = 0;
+  return Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => WeatherDetailPage(
+        data: data,
+        settings: settings,
+        initialDayIndex: index,
       ),
-    );
-  }
+    ),
+  );
 }
 
 /// 通过 InheritedWidget 向深层卡片传递“单位设置”，避免大量参数透传。

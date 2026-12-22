@@ -184,6 +184,7 @@ class DailyPoint {
   const DailyPoint({
     required this.date,
     this.weatherCode = 0,
+    this.nightWeatherCode,
     this.tempMax,
     this.tempMin,
     this.apparentMax,
@@ -205,6 +206,9 @@ class DailyPoint {
   /// 当地日期（当天 00:00）。
   final DateTime date;
   final int weatherCode;
+
+  /// 夜间天气代码（中国天气的每日「夜间 to」；Open-Meteo 无此字段时为 null，退回 [weatherCode]）。
+  final int? nightWeatherCode;
   final double? tempMax;
   final double? tempMin;
   final double? apparentMax;
@@ -225,9 +229,15 @@ class DailyPoint {
   WeatherKind get kind => weatherKindFor(weatherCode);
   String get label => weatherCodeLabel(weatherCode);
 
+  /// 夜间天气代码与名称、图标类型（Open-Meteo 无夜间代码时沿用日间代码）。
+  int get nightCode => nightWeatherCode ?? weatherCode;
+  WeatherKind get nightKind => weatherKindFor(nightCode, isDay: false);
+  String get nightLabel => weatherCodeLabel(nightCode);
+
   Map<String, dynamic> toJson() => {
         'date': date.toIso8601String(),
         'weatherCode': weatherCode,
+        'nightWeatherCode': nightWeatherCode,
         'tempMax': tempMax,
         'tempMin': tempMin,
         'apparentMax': apparentMax,
@@ -249,6 +259,7 @@ class DailyPoint {
   factory DailyPoint.fromJson(Map<String, dynamic> j) => DailyPoint(
         date: DateTime.parse(j['date'] as String),
         weatherCode: _toInt(j['weatherCode']) ?? 0,
+        nightWeatherCode: _toInt(j['nightWeatherCode']),
         tempMax: _toDouble(j['tempMax']),
         tempMin: _toDouble(j['tempMin']),
         apparentMax: _toDouble(j['apparentMax']),

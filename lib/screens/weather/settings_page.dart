@@ -221,7 +221,7 @@ class SettingsPage extends StatelessWidget {
                       Text('晴时 SmartWeatherTime', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: scheme.onSurface)),
                       const SizedBox(height: 3),
                       Text(
-                        '版本 1.8.1 · 天气、日历、时钟三合一',
+                        '版本 1.8.2 · 天气、日历、时钟三合一',
                         style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
                       ),
                       const SizedBox(height: 2),
@@ -312,8 +312,6 @@ class _DataSourceSection extends StatelessWidget {
                   selected: settings.weatherApi == WeatherApi.values[i],
                   title: WeatherApi.values[i].label,
                   badge: WeatherApi.values[i].tagline,
-                  subtitle: WeatherApi.values[i].description,
-                  footnote: '接口地址：${WeatherApi.values[i].host}',
                   onTap: () {
                     final api = WeatherApi.values[i];
                     if (app.settings.weatherApi == api) return;
@@ -322,13 +320,6 @@ class _DataSourceSection extends StatelessWidget {
                 ),
               ],
             ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(6, 10, 6, 0),
-          child: Text(
-            '切换后立即用新接口重新获取所有城市的天气。「中国天气」参考开源项目 Breezy Weather 的 China 数据源实现（小米天气接口，数据来自北京天气 / 彩云天气 / 中国环境监测总站）：含实况、逐小时、15 天预报、2 小时分钟级降水、中国标准 AQI 与日出日落，仅覆盖中国大陆城市，海外城市请选 Open-Meteo。Android 常驻通知 / 桌面小组件的后台自动刷新目前仅支持 Open-Meteo，应用打开时会同步所选接口的最新数据。',
-            style: TextStyle(fontSize: 11.5, height: 1.5, color: scheme.onSurfaceVariant),
           ),
         ),
         const SizedBox(height: 16),
@@ -410,7 +401,7 @@ class _ChoiceTile extends StatelessWidget {
   const _ChoiceTile({
     required this.selected,
     required this.title,
-    required this.subtitle,
+    this.subtitle,
     required this.onTap,
     this.badge,
     this.footnote,
@@ -419,7 +410,7 @@ class _ChoiceTile extends StatelessWidget {
   final bool selected;
   final String title;
   final String? badge;
-  final String subtitle;
+  final String? subtitle;
   final String? footnote;
   final VoidCallback onTap;
 
@@ -475,8 +466,10 @@ class _ChoiceTile extends StatelessWidget {
                       ],
                     ],
                   ),
-                  const SizedBox(height: 3),
-                  Text(subtitle, style: TextStyle(fontSize: 12, height: 1.45, color: scheme.onSurfaceVariant)),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 3),
+                    Text(subtitle!, style: TextStyle(fontSize: 12, height: 1.45, color: scheme.onSurfaceVariant)),
+                  ],
                   if (footnote != null) ...[
                     const SizedBox(height: 4),
                     Text(

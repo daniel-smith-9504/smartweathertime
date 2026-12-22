@@ -386,6 +386,11 @@ void main() {
     expect(find.text('wttr.in'), findsNothing);
     expect(find.text('MET Norway'), findsNothing);
     expect(find.text('中国天气网'), findsNothing);
+    // 数据源选项不再显示大段说明小字、接口地址与底部提示段落
+    expect(find.textContaining('逐小时 48 小时'), findsNothing);
+    expect(find.textContaining('接口地址：api.open-meteo.com'), findsNothing);
+    expect(find.textContaining('接口地址：weatherapi.market.xiaomi.com'), findsNothing);
+    expect(find.textContaining('切换后立即用新接口'), findsNothing);
 
     // 切换到中国天气（参考 Breezy Weather 的小米天气接口）：设置持久化并同步给原生层
     await tester.scrollUntilVisible(find.text('中国天气'), 200, scrollable: scrollable);
@@ -457,8 +462,8 @@ void main() {
     await tester.pump();
     expect(find.textContaining('当前使用 Open-Meteo'), findsOneWidget);
     expect(find.textContaining('ip.sb 通过 IP 粗略定位'), findsOneWidget);
-    await tester.scrollUntilVisible(find.textContaining('版本 1.8.1'), 300, scrollable: scrollable);
-    expect(find.textContaining('版本 1.8.1'), findsOneWidget);
+    await tester.scrollUntilVisible(find.textContaining('版本 1.8.2'), 300, scrollable: scrollable);
+    expect(find.textContaining('版本 1.8.2'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

@@ -172,39 +172,205 @@ class _Pill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Material(
-      color: selected
-          ? scheme.primary
-          : (isDark ? scheme.surfaceContainerHigh : scheme.surfaceContainerLow.withValues(alpha: 0.9)),
-      shape: const StadiumBorder(),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: dense ? 12 : 15, vertical: dense ? 7 : 8.5),
-          child: Row(
-            mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
-            mainAxisAlignment: expand ? MainAxisAlignment.center : MainAxisAlignment.start,
-            children: [
-              if (icon != null) ...[
-                Icon(icon, size: dense ? 15 : 16, color: selected ? scheme.onPrimary : scheme.onSurfaceVariant),
-                const SizedBox(width: 5),
-              ],
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: dense ? 12.5 : 13.5,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                    color: selected ? scheme.onPrimary : scheme.onSurfaceVariant,
+    final unselectedBg = isDark ? scheme.surfaceContainerHigh : scheme.surfaceContainerLow.withValues(alpha: 0.9);
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.centerLeft,
+      child: Material(
+        color: Colors.transparent,
+        shape: const StadiumBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeOutCubic,
+            padding: EdgeInsets.symmetric(horizontal: dense ? 12 : 15, vertical: dense ? 7 : 8.5),
+            decoration: BoxDecoration(
+              color: selected ? scheme.primary : unselectedBg,
+              borderRadius: BorderRadius.circular(24),
+            ),
+            child: Row(
+              mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+              mainAxisAlignment: expand ? MainAxisAlignment.center : MainAxisAlignment.start,
+              children: [
+                if (icon != null) ...[
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 180),
+                    transitionBuilder: (child, anim) => ScaleTransition(
+                      scale: anim,
+                      child: FadeTransition(opacity: anim, child: child),
+                    ),
+                    child: Icon(
+                      selected ? Icons.check_rounded : icon,
+                      key: ValueKey(selected),
+                      size: dense ? 15 : 16,
+                      color: selected ? scheme.onPrimary : scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: dense ? 12.5 : 13.5,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                      color: selected ? scheme.onPrimary : scheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Breezy Weather（Material 3 Expressive）风格的胶囊切换组：
+/// 选中项为强调色并带对勾，切换时尺寸（AnimatedSize）与底色平滑过渡。
+class ExpressivePillGroup<T> extends StatelessWidget {
+  const ExpressivePillGroup({
+    super.key,
+    required this.values,
+    required this.labels,
+    required this.selected,
+    required this.onChanged,
+    this.accent = const Color(0xFF4FC3F7),
+    this.onAccent = const Color(0xFF08212B),
+    this.unselectedBackground = const Color(0xFF23282E),
+    this.unselectedForeground = const Color(0xFFE3EAF0),
+    this.padding = const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+    this.fontSize = 14,
+  });
+
+  final List<T> values;
+  final List<String> labels;
+  final T selected;
+  final ValueChanged<T> onChanged;
+  final Color accent;
+  final Color onAccent;
+  final Color unselectedBackground;
+  final Color unselectedForeground;
+  final EdgeInsets padding;
+  final double fontSize;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (var i = 0; i < values.length; i++)
+          _ExpressivePill(
+            label: labels[i],
+            selected: values[i] == selected,
+            onTap: () => onChanged(values[i]),
+            accent: accent,
+            onAccent: onAccent,
+            bg: unselectedBackground,
+            fg: unselectedForeground,
+            padding: padding,
+            fontSize: fontSize,
+          ),
+      ],
+    );
+  }
+}
+
+class _ExpressivePill extends StatelessWidget {
+  const _ExpressivePill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    required this.accent,
+    required this.onAccent,
+    required this.bg,
+    required this.fg,
+    required this.padding,
+    required this.fontSize,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final Color accent;
+  final Color onAccent;
+  final Color bg;
+  final Color fg;
+  final EdgeInsets padding;
+  final double fontSize;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 240),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.centerLeft,
+      child: Material(
+        color: Colors.transparent,
+        shape: const StadiumBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeOutCubic,
+            padding: padding,
+            decoration: BoxDecoration(color: selected ? accent : bg, borderRadius: BorderRadius.circular(30)),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (selected) ...[
+                  Icon(Icons.check_rounded, size: fontSize + 5, color: onAccent),
+                  const SizedBox(width: 5),
+                ],
+                Text(
+                  label,
+                  style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w600, color: selected ? onAccent : fg),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 卡片按压缩放反馈（按下缩小到 0.96，松开弹回），给卡片点击带来丝滑的触感。
+class PressableScale extends StatefulWidget {
+  const PressableScale({super.key, required this.child, this.onTap, this.scale = 0.96});
+
+  final Widget child;
+  final VoidCallback? onTap;
+  final double scale;
+
+  @override
+  State<PressableScale> createState() => _PressableScaleState();
+}
+
+class _PressableScaleState extends State<PressableScale> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapCancel: () => setState(() => _pressed = false),
+      onTapUp: (_) => setState(() => _pressed = false),
+      onTap: widget.onTap,
+      child: AnimatedScale(
+        scale: _pressed ? widget.scale : 1.0,
+        duration: const Duration(milliseconds: 170),
+        curve: _pressed ? Curves.easeOut : Curves.easeOutBack,
+        child: widget.child,
       ),
     );
   }

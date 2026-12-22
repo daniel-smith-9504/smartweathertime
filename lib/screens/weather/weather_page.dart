@@ -4,18 +4,17 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/formatters.dart';
 import '../../core/theme.dart';
-import '../../core/weather_utils.dart';
 import '../../models/app_settings.dart';
 import '../../models/city.dart';
 import '../../models/weather.dart';
 import '../../state/app_scope.dart';
 import '../../state/app_state.dart';
-import '../../widgets/common.dart';
 import '../../widgets/sky_background.dart';
 import '../../widgets/weather_icon.dart';
 import 'cities_page.dart';
 import 'settings_page.dart';
 import 'weather_cards.dart';
+import 'weather_detail_page.dart';
 
 /// 天气主页：Breezy 风格的大温度天空主视觉 + 可定制的圆角卡片流。
 class WeatherPage extends StatefulWidget {
@@ -80,7 +79,7 @@ class _WeatherPageState extends State<WeatherPage> with WidgetsBindingObserver {
 
     return Stack(
       children: [
-        Positioned.fill(child: SkyBackground(sky: sky)),
+        Positioned.fill(child: SkyBackground(sky: sky, kind: kind, isDay: isDay)),
         SettingsScope(
           settings: app.settings,
           child: RefreshIndicator(
@@ -108,14 +107,25 @@ class _WeatherPageState extends State<WeatherPage> with WidgetsBindingObserver {
                         ),
                         const SizedBox(height: 4),
                         if (data != null)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 2),
-                            child: Text(
-                              '${Fmt.updatedAgo(data.fetchedAt, DateTime.now())} · 数据来源 ${app.settings.weatherApi.label}',
-                              style: TextStyle(fontSize: 12, color: sky.onHeroSoft, fontWeight: FontWeight.w500),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(6, 8, 0, 2),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.access_time_rounded, size: 18, color: sky.onHero.withValues(alpha: 0.9)),
+                                  const SizedBox(width: 7),
+                                  Text(
+                                    Fmt.updatedAgo(data.fetchedAt, DateTime.now()),
+                                    style: TextStyle(fontSize: 15, color: sky.onHero.withValues(alpha: 0.92), fontWeight: FontWeight.w500),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                        const SizedBox(height: 6),
+                          )
+                        else
+                          const SizedBox(height: 8),
                         if (data != null)
                           _WeatherHero(data: data, sky: sky)
                         else if (error != null)
@@ -130,7 +140,7 @@ class _WeatherPageState extends State<WeatherPage> with WidgetsBindingObserver {
               if (data != null)
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 22, 14, 26),
+                    padding: const EdgeInsets.fromLTRB(14, 14, 14, 26),
                     child: Column(
                       children: [
                         if (error != null) ...[
@@ -161,19 +171,31 @@ class _WeatherPageState extends State<WeatherPage> with WidgetsBindingObserver {
   List<Widget> _buildCards(AppState app, WeatherData data, SkyStyle sky) {
     final settings = app.settings;
     final cards = <Widget>[];
-    void add(String id, Widget Function() builder) {
-      if (!settings.isSectionVisible(id)) return;
+    void add(Widget Function() builder, {String? id}) {
+      if (id != null && !settings.isSectionVisible(id)) return;
       if (cards.isNotEmpty) cards.add(const SizedBox(height: 14));
       cards.add(builder());
     }
 
-    add(WeatherSection.nowcast, () => NowcastCard(key: ValueKey('nowcast-${data.fetchedAt}'), data: data, sky: sky));
-    add(WeatherSection.hourly, () => HourlyCard(data: data, sky: sky));
-    add(WeatherSection.daily, () => DailyCard(data: data, sky: sky));
-    add(WeatherSection.air, () => AirQualityCard(data: data, sky: sky));
-    add(WeatherSection.sunMoon, () => SunMoonCard(data: data, sky: sky));
-    add(WeatherSection.details, () => DetailsCard(data: data, sky: sky));
-    add(WeatherSection.life, () => LifeAdviceCard(data: data, sky: sky));
+    // 与视频一致的主页顺序：每日预报 → 逐小时预报 → 2 列指标卡片 → 生活建议。
+    // 分钟级降水摘要合并在逐小时预报副标题中，不再单独占一张卡片。
+    add(() => DailyCard(key: ValueKey('daily-${data.fetchedAt}'), data: data, sky: sky), id: WeatherSection.daily);
+    add(() => HourlyCard(key: ValueKey('hourly-${data.fetchedAt}'), data: data, sky: sky), id: WeatherSection.hourly);
+    add(
+      () => MetricGrid(
+        data: data,
+        sky: sky,
+        settings: settings,
+        onOpen: (chart) => openWeatherDetail(
+          context,
+          data: data,
+          settings: settings,
+          initialDayIndex: 0,
+          initialChart: chart,
+        ),
+      ),
+    );
+    add(() => LifeAdviceCard(data: data, sky: sky), id: WeatherSection.life);
     return cards;
   }
 }
@@ -201,65 +223,56 @@ class _WeatherTopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final subtitle = city == null
-        ? ''
-        : city!.isCurrentLocation
-            ? (city!.subtitle.isEmpty ? '我的位置' : '我的位置 · ${city!.subtitle}')
-            : city!.subtitle;
+    final fg = sky.onHero;
     return Row(
       children: [
         _HeroIconButton(
-          icon: Icons.add_location_alt_outlined,
+          icon: Icons.menu_rounded,
           tooltip: '城市管理',
           sky: sky,
           onTap: onCityTap,
         ),
+        const SizedBox(width: 2),
         Expanded(
           child: InkWell(
             onTap: onCityTap,
             borderRadius: BorderRadius.circular(16),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-              child: Column(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+              child: Row(
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          city?.name ?? '天气',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: sky.onHero, letterSpacing: 0.2),
-                        ),
-                      ),
-                      const SizedBox(width: 3),
-                      Icon(Icons.expand_more_rounded, size: 21, color: sky.onHero),
-                    ],
-                  ),
-                  if (subtitle.isNotEmpty)
-                    Text(
-                      subtitle,
+                  Icon(Icons.my_location_rounded, size: 20, color: fg.withValues(alpha: 0.95)),
+                  const SizedBox(width: 9),
+                  Flexible(
+                    child: Text(
+                      city?.name ?? '天气',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, color: sky.onHeroSoft),
+                      style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600, color: fg, letterSpacing: 0.4),
                     ),
+                  ),
                 ],
               ),
             ),
           ),
         ),
+        if (loading)
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2, color: fg.withValues(alpha: 0.85)),
+            ),
+          ),
         _HeroIconButton(
-          icon: Icons.refresh_rounded,
-          tooltip: '刷新',
+          icon: Icons.edit_outlined,
+          tooltip: '编辑城市',
           sky: sky,
-          onTap: loading ? null : onRefresh,
-          spinning: loading,
+          onTap: onCityTap,
         ),
-        const SizedBox(width: 2),
         _HeroIconButton(
-          icon: Icons.tune_rounded,
+          icon: Icons.more_vert_rounded,
           tooltip: '设置',
           sky: sky,
           onTap: onSettings,
@@ -322,7 +335,7 @@ class _HeroIconButtonState extends State<_HeroIconButton> with SingleTickerProvi
     return Tooltip(
       message: widget.tooltip,
       child: Material(
-        color: widget.sky.pill,
+        color: Colors.transparent,
         shape: const CircleBorder(),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -332,7 +345,7 @@ class _HeroIconButtonState extends State<_HeroIconButton> with SingleTickerProvi
             height: 42,
             child: RotationTransition(
               turns: _controller,
-              child: Icon(widget.icon, size: 21, color: widget.sky.onHero),
+              child: Icon(widget.icon, size: 24, color: widget.sky.onHero),
             ),
           ),
         ),
@@ -357,102 +370,68 @@ class _WeatherHero extends StatelessWidget {
     final cur = data.current;
     final today = data.today;
     final unit = settings.tempUnit;
-    final windUnit = settings.windUnit;
+    final low = today?.tempMin ?? cur.temp;
+    final high = today?.tempMax ?? cur.temp;
 
-    final beaufort = WeatherUtils.beaufort(cur.windSpeed ?? 0);
-    final uv = cur.uvIndex ?? 0;
-    final uvLevel = WeatherUtils.uvLevel(uv);
-
-    return Column(
-      children: [
-        WeatherIllustration(kind: cur.kind, isDay: cur.isDay, size: 138, animate: true),
-        const SizedBox(height: 2),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                Fmt.tempNumber(cur.temp, unit),
-                style: TextStyle(
-                  fontSize: 104,
-                  fontWeight: FontWeight.w300,
-                  height: 0.98,
-                  letterSpacing: -4,
-                  color: sky.onHero,
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(top: 10, left: 2),
-                child: Text(
-                  '°',
-                  style: TextStyle(fontSize: 52, fontWeight: FontWeight.w300, height: 1, color: sky.onHero.withValues(alpha: 0.9)),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          cur.label,
-          style: TextStyle(fontSize: 21, fontWeight: FontWeight.w600, color: sky.onHero, letterSpacing: 0.4),
-        ),
-        const SizedBox(height: 6),
-        if (today != null)
-          Text(
-            '最高 ${Fmt.temp(today.tempMax ?? cur.temp, unit)} · 最低 ${Fmt.temp(today.tempMin ?? cur.temp, unit)} · 体感 ${Fmt.temp(cur.apparentTemp, unit)}',
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: sky.onHeroSoft),
-          ),
-        const SizedBox(height: 18),
-        Row(
+    return TweenAnimationBuilder<double>(
+      key: ValueKey('hero-${data.fetchedAt}'),
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 620),
+      curve: Curves.easeOutCubic,
+      builder: (context, t, child) => Opacity(
+        opacity: t.clamp(0.0, 1.0),
+        child: Transform.translate(offset: Offset(0, 14 * (1 - t)), child: child),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
+        child: Column(
           children: [
-            Expanded(
-              child: GlassPill(
-                icon: Icons.thermostat_rounded,
-                label: '体感',
-                value: Fmt.temp(cur.apparentTemp, unit),
-                background: sky.pill,
-                foreground: sky.onHero,
-                subColor: sky.onHeroSoft,
+            Text(
+              cur.label,
+              style: TextStyle(fontSize: 24, fontWeight: FontWeight.w500, color: sky.onHero, letterSpacing: 0.5),
+            ),
+            const SizedBox(height: 2),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    Fmt.tempNumber(cur.temp, unit),
+                    style: TextStyle(
+                      fontSize: 132,
+                      fontWeight: FontWeight.w300,
+                      height: 1.0,
+                      letterSpacing: -4,
+                      color: sky.onHero,
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12, left: 4),
+                    child: Text(
+                      '°C',
+                      style: TextStyle(fontSize: 44, fontWeight: FontWeight.w500, height: 1, color: sky.onHero),
+                    ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(width: 7),
-            Expanded(
-              child: GlassPill(
-                icon: Icons.air_rounded,
-                label: '风速 · ${beaufort.$2}',
-                value: Fmt.wind(cur.windSpeed ?? 0, windUnit),
-                background: sky.pill,
-                foreground: sky.onHero,
-                subColor: sky.onHeroSoft,
-              ),
+            const SizedBox(height: 2),
+            Text(
+              '体感温度 ${Fmt.temp(cur.apparentTemp, unit)}',
+              style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700, color: sky.onHero.withValues(alpha: 0.96)),
             ),
-            const SizedBox(width: 7),
-            Expanded(
-              child: GlassPill(
-                icon: Icons.water_drop_outlined,
-                label: '湿度',
-                value: '${cur.humidity.round()}%',
-                background: sky.pill,
-                foreground: sky.onHero,
-                subColor: sky.onHeroSoft,
+            const SizedBox(height: 6),
+            if (today != null)
+              Text(
+                '晚间: ${Fmt.temp(low, unit)} · 白天: ${Fmt.temp(high, unit)}',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: sky.onHero.withValues(alpha: 0.86)),
               ),
-            ),
-            const SizedBox(width: 7),
-            Expanded(
-              child: GlassPill(
-                icon: Icons.wb_sunny_outlined,
-                label: '紫外线 · ${uvLevel.$1}',
-                value: uv.round().toString(),
-                background: sky.pill,
-                foreground: sky.onHero,
-                subColor: sky.onHeroSoft,
-              ),
-            ),
+            const SizedBox(height: 10),
           ],
         ),
-      ],
+      ),
     );
   }
 }

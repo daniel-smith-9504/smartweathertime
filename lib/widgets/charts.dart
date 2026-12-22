@@ -7,7 +7,7 @@ import '../models/app_settings.dart';
 import '../models/weather.dart';
 
 /// 逐小时预报图表的指标类型。
-enum HourlyMetric { temp, rain, wind }
+enum HourlyMetric { temp, rain, wind, feelsLike }
 
 Path _smoothPath(List<Offset> pts) {
   final path = Path();
@@ -307,6 +307,8 @@ class _HourlyPainter extends CustomPainter {
     for (final p in points) {
       if (metric == HourlyMetric.temp) {
         values.add(Fmt.convertTemp(p.temp ?? 0, tempUnit));
+      } else if (metric == HourlyMetric.feelsLike) {
+        values.add(Fmt.convertTemp(p.apparentTemp ?? p.temp ?? 0, tempUnit));
       } else {
         values.add(Fmt.convertWind(p.windSpeed ?? 0, windUnit));
       }
@@ -360,7 +362,7 @@ class _HourlyPainter extends CustomPainter {
       final isNow = i == 0;
       canvas.drawCircle(pts[i], isNow ? 4.6 : 3.2, Paint()..color = lineColor);
       canvas.drawCircle(pts[i], isNow ? 2.2 : 1.2, Paint()..color = Colors.white);
-      final label = metric == HourlyMetric.temp ? '${values[i].round()}°' : values[i].toStringAsFixed(values[i] < 10 ? 1 : 0);
+      final label = (metric == HourlyMetric.temp || metric == HourlyMetric.feelsLike) ? '${values[i].round()}°' : values[i].toStringAsFixed(values[i] < 10 ? 1 : 0);
       _paintLabel(canvas, label, Offset(pts[i].dx, pts[i].dy - 14), labelStyle, maxWidth: tileWidth);
     }
   }

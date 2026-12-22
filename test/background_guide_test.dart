@@ -457,8 +457,8 @@ void main() {
     await tester.pump();
     expect(find.textContaining('当前使用 Open-Meteo'), findsOneWidget);
     expect(find.textContaining('ip.sb 通过 IP 粗略定位'), findsOneWidget);
-    await tester.scrollUntilVisible(find.textContaining('版本 1.7.0'), 300, scrollable: scrollable);
-    expect(find.textContaining('版本 1.7.0'), findsOneWidget);
+    await tester.scrollUntilVisible(find.textContaining('版本 1.8.0'), 300, scrollable: scrollable);
+    expect(find.textContaining('版本 1.8.0'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

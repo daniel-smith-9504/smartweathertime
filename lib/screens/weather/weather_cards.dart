@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/formatters.dart';
+import '../../core/breezy_levels.dart';
 import '../../core/theme.dart';
 import '../../core/weather_utils.dart';
 import '../../models/app_settings.dart';
@@ -76,8 +77,10 @@ class NowcastCard extends StatelessWidget {
 }
 
 // =============================================================================
-// 24 小时预报
+// 逐小时预报（Breezy Weather：天气情况 / 风况 / 体感温度）
 // =============================================================================
+
+enum HourlyView { conditions, wind, feelsLike }
 
 class HourlyCard extends StatefulWidget {
   const HourlyCard({super.key, required this.data, required this.sky});
@@ -90,7 +93,18 @@ class HourlyCard extends StatefulWidget {
 }
 
 class _HourlyCardState extends State<HourlyCard> {
-  HourlyMetric _metric = HourlyMetric.temp;
+  HourlyView _view = HourlyView.conditions;
+
+  String _nowcastLine(WeatherData data, AppSettings settings) {
+    if (!settings.isSectionVisible(WeatherSection.nowcast)) return '';
+    final points = data.minutely;
+    final cold = (data.current.temp ?? 10) <= 2;
+    final maxP = points.isEmpty ? 0.0 : points.map((e) => e.precip).fold<double>(0, math.max);
+    if (maxP < 0.05) {
+      return cold ? '未来两小时不会下雪，您可以放心出门~' : '未来两小时不会下雨，您可以放心出门~';
+    }
+    return WeatherUtils.nowcastSummary(points);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -99,27 +113,48 @@ class _HourlyCardState extends State<HourlyCard> {
     final settings = _SettingsScope.of(context);
     final points = widget.data.upcomingHours(24);
     if (points.isEmpty) return const SizedBox.shrink();
-    const tileW = 58.0;
+    const tileW = 62.0;
+    final nowcast = _nowcastLine(widget.data, settings);
+    final metric = switch (_view) {
+      HourlyView.conditions => HourlyMetric.temp,
+      HourlyView.wind => HourlyMetric.wind,
+      HourlyView.feelsLike => HourlyMetric.feelsLike,
+    };
 
     return BreezyCard(
       color: widget.sky.card,
       borderColor: widget.sky.cardBorder,
+      padding: const EdgeInsets.fromLTRB(16, 18, 12, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SectionTitle(icon: Icons.schedule_rounded, title: '24 小时预报'),
-          const SizedBox(height: 12),
-          PillTabs<HourlyMetric>(
-            values: const [HourlyMetric.temp, HourlyMetric.rain, HourlyMetric.wind],
-            labels: const ['温度', '降水概率', '风速'],
-            selected: _metric,
-            dense: true,
-            onChanged: (v) => setState(() => _metric = v),
-          ),
+          SectionTitle(icon: Icons.schedule_rounded, title: '逐小时预报'),
+          if (nowcast.isNotEmpty) ...[
+            const SizedBox(height: 7),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 320),
+              child: Text(
+                nowcast,
+                key: ValueKey(nowcast),
+                style: TextStyle(fontSize: 13, height: 1.35, color: scheme.onSurfaceVariant, fontWeight: FontWeight.w500),
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
+          ExpressivePillGroup<HourlyView>(
+            values: const [HourlyView.conditions, HourlyView.wind, HourlyView.feelsLike],
+            labels: const ['天气情况', '风况', '体感温度'],
+            selected: _view,
+            onChanged: (v) => setState(() => _view = v),
+            unselectedBackground: isDark ? Colors.white.withValues(alpha: 0.09) : scheme.surfaceContainerHighest,
+            unselectedForeground: isDark ? Colors.white.withValues(alpha: 0.9) : scheme.onSurfaceVariant,
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+            fontSize: 13,
+          ),
+          const SizedBox(height: 16),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
+            physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
             clipBehavior: Clip.none,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -135,7 +170,7 @@ class _HourlyCardState extends State<HourlyCard> {
                               i == 0 ? '现在' : Fmt.hourLabel(points[i].time, true),
                               style: TextStyle(
                                 fontSize: 12,
-                                fontWeight: i == 0 ? FontWeight.w700 : FontWeight.w600,
+                                fontWeight: i == 0 ? FontWeight.w700 : FontWeight.w500,
                                 color: i == 0 ? scheme.primary : scheme.onSurfaceVariant,
                               ),
                             ),
@@ -151,18 +186,31 @@ class _HourlyCardState extends State<HourlyCard> {
                       ),
                   ],
                 ),
-                const SizedBox(height: 6),
-                HourlyChart(
-                  points: points,
-                  metric: _metric,
-                  tempUnit: settings.tempUnit,
-                  windUnit: settings.windUnit,
-                  tileWidth: tileW,
-                  lineColor: _metric == HourlyMetric.wind ? const Color(0xFF22A06B) : const Color(0xFFF08A4B),
-                  rainColor: const Color(0xFF3B8FE8),
-                  labelColor: scheme.onSurface,
-                  subLabelColor: scheme.onSurfaceVariant,
-                  nowHighlight: scheme.primary.withValues(alpha: isDark ? 0.10 : 0.06),
+                const SizedBox(height: 4),
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 360),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  transitionBuilder: (child, anim) => FadeTransition(
+                    opacity: anim,
+                    child: SlideTransition(
+                      position: Tween<Offset>(begin: const Offset(0, 0.04), end: Offset.zero).animate(anim),
+                      child: child,
+                    ),
+                  ),
+                  child: HourlyChart(
+                    key: ValueKey(metric),
+                    points: points,
+                    metric: metric,
+                    tempUnit: settings.tempUnit,
+                    windUnit: settings.windUnit,
+                    tileWidth: tileW,
+                    lineColor: metric == HourlyMetric.wind ? const Color(0xFF57C7A0) : const Color(0xFFF2A65A),
+                    rainColor: const Color(0xFF3B8FE8),
+                    labelColor: scheme.onSurface,
+                    subLabelColor: scheme.onSurfaceVariant,
+                    nowHighlight: scheme.primary.withValues(alpha: isDark ? 0.10 : 0.06),
+                  ),
                 ),
               ],
             ),
@@ -174,10 +222,10 @@ class _HourlyCardState extends State<HourlyCard> {
 }
 
 // =============================================================================
-// 多日预报（最多 15 天：中国天气 15 天，Open-Meteo 15 天）
+// 多日预报（Breezy Weather 横向日期条：默认 5 列可见，可横滑查看全部 15 天）
 // =============================================================================
 
-class DailyCard extends StatelessWidget {
+class DailyCard extends StatefulWidget {
   const DailyCard({super.key, required this.data, required this.sky});
 
   final WeatherData data;
@@ -187,362 +235,411 @@ class DailyCard extends StatelessWidget {
   static const int maxDays = 15;
 
   @override
+  State<DailyCard> createState() => _DailyCardState();
+}
+
+class _DailyCardState extends State<DailyCard> {
+  bool _feelsLike = false;
+
+  @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final settings = _SettingsScope.of(context);
-    final days = data.daily.take(maxDays).toList();
+    final days = widget.data.daily.take(DailyCard.maxDays).toList();
     if (days.isEmpty) return const SizedBox.shrink();
-    final today = data.cityNow();
-    final compact = days.length <= 7;
-    final title = days.length >= maxDays ? '$maxDays 天预报' : '${days.length} 天预报';
+    final today = widget.data.cityNow();
+    final title = days.length >= DailyCard.maxDays ? '${DailyCard.maxDays} 天预报' : '${days.length} 天预报';
 
     return BreezyCard(
-      color: sky.card,
-      borderColor: sky.cardBorder,
-      padding: EdgeInsets.fromLTRB(compact ? 12 : 8, 18, compact ? 12 : 8, compact ? 14 : 10),
+      color: widget.sky.card,
+      borderColor: widget.sky.cardBorder,
+      padding: const EdgeInsets.fromLTRB(14, 18, 14, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 10),
-            child: SectionTitle(
-              icon: Icons.calendar_month_rounded,
-              title: title,
-              trailing: InkWell(
-                onTap: () => showDailyDetailSheet(context, day: days.first, data: data, sky: sky),
-                borderRadius: BorderRadius.circular(12),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '查看更多',
-                        style: TextStyle(fontSize: 12, color: scheme.primary, fontWeight: FontWeight.w700),
-                      ),
-                      Icon(Icons.chevron_right_rounded, size: 17, color: scheme.primary),
-                    ],
-                  ),
+          SectionTitle(
+            icon: Icons.calendar_today_outlined,
+            title: '每日预报',
+            trailing: InkWell(
+              onTap: () => showDailyDetailSheet(context, day: days.first, data: widget.data, sky: widget.sky),
+              borderRadius: BorderRadius.circular(12),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '$title · ',
+                      style: TextStyle(fontSize: 12, color: scheme.primary, fontWeight: FontWeight.w700),
+                    ),
+                    Text(
+                      '查看更多',
+                      style: TextStyle(fontSize: 12, color: scheme.primary, fontWeight: FontWeight.w700),
+                    ),
+                    Icon(Icons.chevron_right_rounded, size: 17, color: scheme.primary),
+                  ],
                 ),
               ),
             ),
           ),
           const SizedBox(height: 14),
-          if (compact)
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final colW = constraints.maxWidth / days.length;
-                return Column(
-                  children: [
-                    Row(
-                      children: [
-                        for (var i = 0; i < days.length; i++)
-                          SizedBox(
-                            width: colW,
-                            child: _DayColumn(
-                              day: days[i],
-                              isToday: Fmt.isSameDay(days[i].date, today),
-                              label: Fmt.dayLabel(days[i].date, today),
-                              onTap: () => showDailyDetailSheet(context, day: days[i], data: data, sky: sky),
-                            ),
-                          ),
-                      ],
+          ExpressivePillGroup<bool>(
+            values: const [false, true],
+            labels: const ['天气情况', '体感温度'],
+            selected: _feelsLike,
+            onChanged: (v) => setState(() => _feelsLike = v),
+            unselectedBackground: isDark ? Colors.white.withValues(alpha: 0.09) : scheme.surfaceContainerHighest,
+            unselectedForeground: isDark ? Colors.white.withValues(alpha: 0.9) : scheme.onSurfaceVariant,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            fontSize: 13,
+          ),
+          const SizedBox(height: 14),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              // 固定 5 列可见；15 天时总宽为 3 屏，可惯性横滑。
+              final colW = constraints.maxWidth / 5;
+              final totalW = colW * days.length;
+              return Stack(
+                children: [
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+                    clipBehavior: Clip.hardEdge,
+                    child: SizedBox(
+                      width: totalW,
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween<double>(end: _feelsLike ? 1 : 0),
+                        duration: const Duration(milliseconds: 420),
+                        curve: Curves.easeOutCubic,
+                        builder: (context, t, _) {
+                          final geo = _DailyChartGeometry.from(days: days, tempUnit: settings.tempUnit, feels: t, colW: colW);
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  for (var i = 0; i < days.length; i++)
+                                    SizedBox(
+                                      width: colW,
+                                      child: _dayHeader(context, days[i], today, i, colW),
+                                    ),
+                                ],
+                              ),
+                              Row(
+                                children: [
+                                  for (var i = 0; i < days.length; i++)
+                                    SizedBox(
+                                      width: colW,
+                                      child: Center(
+                                        child: WeatherIllustration(kind: days[i].kind, isDay: true, size: 34, animate: false),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 2),
+                              CustomPaint(
+                                size: Size(totalW, 132),
+                                painter: _DailyRangePainter(
+                                  days: days,
+                                  geo: geo,
+                                  labelColor: scheme.onSurface,
+                                  subLabelColor: scheme.onSurfaceVariant,
+                                  lineHigh: isDark ? const Color(0xFFEDE3D6) : const Color(0xFFC56A2B),
+                                  lineLow: isDark ? const Color(0xFF9FB0C2) : const Color(0xFF3B8FE8),
+                                  gridColor: scheme.onSurface.withValues(alpha: isDark ? 0.12 : 0.10),
+                                ),
+                              ),
+                              Row(
+                                children: [
+                                  for (var i = 0; i < days.length; i++)
+                                    SizedBox(
+                                      width: colW,
+                                      child: Center(
+                                        child: WeatherIllustration(
+                                          kind: days[i].nightKind ?? days[i].kind,
+                                          isDay: false,
+                                          size: 26,
+                                          animate: false,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          );
+                        },
+                      ),
                     ),
-                    const SizedBox(height: 4),
-                    DailyRangeChart(
-                      days: days,
-                      tempUnit: settings.tempUnit,
-                      highColor: const Color(0xFFF08A4B),
-                      lowColor: const Color(0xFF3B8FE8),
-                      labelColor: scheme.onSurface,
-                      lowLabelColor: scheme.onSurfaceVariant,
-                      height: 104,
+                  ),
+                  // 固定在卡片右侧的“标准值”标签（不随日期条滚动）。
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween<double>(end: _feelsLike ? 1 : 0),
+                        duration: const Duration(milliseconds: 420),
+                        curve: Curves.easeOutCubic,
+                        builder: (context, t, _) {
+                          final geo = _DailyChartGeometry.from(days: days, tempUnit: settings.tempUnit, feels: t, colW: colW);
+                          return LayoutBuilder(
+                            builder: (context, c) {
+                              const iconsHeight = 34.0 + 2.0;
+                              final h = 132.0;
+                              return Stack(
+                                children: [
+                                  Positioned(
+                                    right: 2,
+                                    top: iconsHeight + geo.yFor(geo.normalHigh).clamp(10.0, h - 18),
+                                    child: Text(
+                                      '标准值',
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: scheme.onSurfaceVariant.withValues(alpha: 0.8),
+                                      ),
+                                    ),
+                                  ),
+                                  Positioned(
+                                    right: 2,
+                                    top: iconsHeight + geo.yFor(geo.normalLow).clamp(10.0, h - 18),
+                                    child: Text(
+                                      '标准值',
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: scheme.onSurfaceVariant.withValues(alpha: 0.8),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              );
+                            },
+                          );
+                        },
+                      ),
                     ),
-                  ],
-                );
-              },
-            )
-          else
-            _LongRangeDailyList(
-              days: days,
-              data: data,
-              today: today,
-              tempUnit: settings.tempUnit,
-              sky: sky,
-            ),
+                  ),
+                ],
+              );
+            },
+          ),
         ],
       ),
     );
   }
-}
 
-/// 超过 7 天时改为纵向列表：每天一行（日期、天气、降水概率、高低温区间条），
-/// 避免 15 列挤在一行放不下，同时 15 天都能直接滚动看到。
-class _LongRangeDailyList extends StatelessWidget {
-  const _LongRangeDailyList({
-    required this.days,
-    required this.data,
-    required this.today,
-    required this.tempUnit,
-    required this.sky,
-  });
-
-  final List<DailyPoint> days;
-  final WeatherData data;
-  final DateTime today;
-  final TempUnit tempUnit;
-  final SkyStyle sky;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _dayHeader(BuildContext context, DailyPoint day, DateTime today, int i, double colW) {
     final scheme = Theme.of(context).colorScheme;
-
-    final highs = <double>[];
-    final lows = <double>[];
-    for (final d in days) {
-      highs.add(Fmt.convertTemp(d.tempMax ?? d.tempMin ?? 0, tempUnit));
-      lows.add(Fmt.convertTemp(d.tempMin ?? d.tempMax ?? 0, tempUnit));
-    }
-    var minV = lows.reduce(math.min);
-    var maxV = highs.reduce(math.max);
-    if ((maxV - minV).abs() < 1) {
-      maxV += 1;
-      minV -= 1;
-    }
-    final span = maxV - minV;
-
-    return Column(
-      children: [
-        for (var i = 0; i < days.length; i++) ...[
-          if (i > 0)
-            Divider(height: 1, indent: 10, endIndent: 10, color: scheme.outlineVariant.withValues(alpha: 0.35)),
-          _buildRow(context, i, highs[i], lows[i], minV, span),
-        ],
-      ],
-    );
-  }
-
-  Widget _buildRow(BuildContext context, int i, double high, double low, double minV, double span) {
-    final scheme = Theme.of(context).colorScheme;
-    final day = days[i];
     final isToday = Fmt.isSameDay(day.date, today);
-    final prob = day.precipProbMax ?? 0;
-    final rainColor = const Color(0xFF3B8FE8);
-
+    final label = isToday ? '今天' : Fmt.dayLabel(day.date, today);
     return InkWell(
-      onTap: () => showDailyDetailSheet(context, day: day, data: data, sky: sky),
-      borderRadius: BorderRadius.circular(14),
+      onTap: () => showDailyDetailSheet(context, day: day, data: widget.data, sky: widget.sky),
+      borderRadius: BorderRadius.circular(12),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 46,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    Fmt.dayLabel(day.date, today),
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: isToday ? FontWeight.w800 : FontWeight.w700,
-                      color: isToday ? scheme.primary : scheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 1),
-                  Text(
-                    '${day.date.month}/${day.date.day}',
-                    style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant, fontWeight: FontWeight.w500),
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(
-              width: 36,
-              child: Center(child: WeatherIllustration(kind: day.kind, size: 32, animate: false)),
-            ),
-            const SizedBox(width: 2),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    day.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: scheme.onSurface),
-                  ),
-                  const SizedBox(height: 3),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.water_drop,
-                        size: 10.5,
-                        color: prob >= 10 ? rainColor : scheme.onSurfaceVariant.withValues(alpha: 0.35),
-                      ),
-                      const SizedBox(width: 2),
-                      Text(
-                        '${prob.round()}%',
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w600,
-                          color: prob >= 10 ? const Color(0xFF2F7AD6) : scheme.onSurfaceVariant.withValues(alpha: 0.6),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 6),
-            SizedBox(
-              width: 98,
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 28,
-                    child: Text(
-                      Fmt.temp(day.tempMin ?? day.tempMax ?? 0, tempUnit),
-                      textAlign: TextAlign.right,
-                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: const Color(0xFF3B8FE8)),
-                    ),
-                  ),
-                  const SizedBox(width: 5),
-                  Expanded(
-                    child: _TempRangeBar(
-                      lowFraction: ((low - minV) / span).clamp(0.0, 1.0),
-                      highFraction: ((high - minV) / span).clamp(0.0, 1.0),
-                    ),
-                  ),
-                  const SizedBox(width: 5),
-                  SizedBox(
-                    width: 30,
-                    child: Text(
-                      Fmt.temp(day.tempMax ?? day.tempMin ?? 0, tempUnit),
-                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: const Color(0xFFF08A4B)),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 2),
-            Icon(Icons.chevron_right_rounded, size: 18, color: scheme.onSurfaceVariant.withValues(alpha: 0.5)),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _TempRangeBar extends StatelessWidget {
-  const _TempRangeBar({required this.lowFraction, required this.highFraction});
-
-  final double lowFraction;
-  final double highFraction;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return SizedBox(
-      height: 6,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final maxW = constraints.maxWidth;
-          final left = maxW * lowFraction;
-          final width = math.max(6.0, maxW * (highFraction - lowFraction));
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: scheme.onSurface.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
-              Positioned(
-                left: left.clamp(0.0, math.max(0.0, maxW - width)),
-                top: 0,
-                bottom: 0,
-                width: math.min(width, maxW),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(colors: [Color(0xFF3B8FE8), Color(0xFFF08A4B)]),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _DayColumn extends StatelessWidget {
-  const _DayColumn({
-    required this.day,
-    required this.isToday,
-    required this.label,
-    required this.onTap,
-  });
-
-  final DailyPoint day;
-  final bool isToday;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final prob = day.precipProbMax ?? 0;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsets.symmetric(vertical: 5),
         child: Column(
           children: [
             Text(
               label,
+              maxLines: 1,
               style: TextStyle(
-                fontSize: 13,
-                fontWeight: isToday ? FontWeight.w800 : FontWeight.w600,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
                 color: isToday ? scheme.primary : scheme.onSurface,
               ),
             ),
-            const SizedBox(height: 1),
+            const SizedBox(height: 2),
             Text(
-              '${day.date.month}/${day.date.day}',
-              style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant, fontWeight: FontWeight.w500),
-            ),
-            const SizedBox(height: 5),
-            WeatherIllustration(kind: day.kind, size: 34, animate: false),
-            const SizedBox(height: 3),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.water_drop,
-                  size: 10.5,
-                  color: prob >= 10 ? const Color(0xFF3B8FE8) : scheme.onSurfaceVariant.withValues(alpha: 0.35),
-                ),
-                const SizedBox(width: 2),
-                Text(
-                  '${prob.round()}%',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                    color: prob >= 10 ? const Color(0xFF2F7AD6) : scheme.onSurfaceVariant.withValues(alpha: 0.6),
-                  ),
-                ),
-              ],
+              '${day.date.month}/${day.date.day.toString().padLeft(2, '0')}',
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, color: scheme.onSurfaceVariant),
             ),
           ],
         ),
       ),
     );
   }
+}
+
+class _DailyChartGeometry {
+  const _DailyChartGeometry({
+    required this.highs,
+    required this.lows,
+    required this.normalHigh,
+    required this.normalLow,
+    required this.minV,
+    required this.maxV,
+    required this.colW,
+    required this.height,
+  });
+
+  final List<double> highs;
+  final List<double> lows;
+  final double normalHigh;
+  final double normalLow;
+  final double minV;
+  final double maxV;
+  final double colW;
+  final double height;
+
+  static const double topPad = 24;
+  static const double bottomPad = 22;
+
+  factory _DailyChartGeometry.from({
+    required List<DailyPoint> days,
+    required TempUnit tempUnit,
+    required double feels,
+    required double colW,
+    double height = 132,
+  }) {
+    double lerp(double? a, double? b, double fallback) {
+      final av = Fmt.convertTemp(a ?? fallback, tempUnit);
+      final bv = Fmt.convertTemp(b ?? a ?? fallback, tempUnit);
+      return av + (bv - av) * feels;
+    }
+
+    final highs = <double>[];
+    final lows = <double>[];
+    final normHighs = <double>[];
+    final normLows = <double>[];
+    for (final d in days) {
+      final base = d.tempMax ?? d.tempMin ?? 0;
+      normHighs.add(Fmt.convertTemp(base, tempUnit));
+      normLows.add(Fmt.convertTemp(d.tempMin ?? d.tempMax ?? base, tempUnit));
+      highs.add(lerp(d.tempMax, d.apparentMax, base));
+      lows.add(lerp(d.tempMin, d.apparentMin, d.tempMin ?? base));
+    }
+    var maxV = [...highs, ...normHighs].reduce(math.max);
+    var minV = [...lows, ...normLows].reduce(math.min);
+    if ((maxV - minV).abs() < 2) {
+      maxV += 1.5;
+      minV -= 1.5;
+    }
+    final pad = (maxV - minV) * 0.12;
+    maxV += pad;
+    minV -= pad;
+    final normalHigh = normHighs.reduce((a, b) => a + b) / normHighs.length;
+    final normalLow = normLows.reduce((a, b) => a + b) / normLows.length;
+    return _DailyChartGeometry(
+      highs: highs,
+      lows: lows,
+      normalHigh: normalHigh,
+      normalLow: normalLow,
+      minV: minV,
+      maxV: maxV,
+      colW: colW,
+      height: height,
+    );
+  }
+
+  double yFor(double v) {
+    final plotH = height - topPad - bottomPad;
+    return topPad + (1 - (v - minV) / (maxV - minV)) * plotH;
+  }
+
+  double xFor(int i) => colW * i + colW / 2;
+}
+
+class _DailyRangePainter extends CustomPainter {
+  _DailyRangePainter({
+    required this.days,
+    required this.geo,
+    required this.labelColor,
+    required this.subLabelColor,
+    required this.lineHigh,
+    required this.lineLow,
+    required this.gridColor,
+  });
+
+  final List<DailyPoint> days;
+  final _DailyChartGeometry geo;
+  final Color labelColor;
+  final Color subLabelColor;
+  final Color lineHigh;
+  final Color lineLow;
+  final Color gridColor;
+
+  Path _smooth(List<Offset> pts) {
+    final path = Path()..moveTo(pts.first.dx, pts.first.dy);
+    if (pts.length == 1) return path;
+    for (var i = 0; i < pts.length - 1; i++) {
+      final p0 = pts[i];
+      final p1 = pts[i + 1];
+      final midX = (p0.dx + p1.dx) / 2;
+      path.cubicTo(midX, p0.dy, midX, p1.dy, p1.dx, p1.dy);
+    }
+    return path;
+  }
+
+  void _dashedLine(Canvas canvas, Offset a, Offset b, Paint paint) {
+    const dash = 4.0;
+    const gap = 4.0;
+    final total = (b - a).distance;
+    final dir = (b - a) / total;
+    var d = 0.0;
+    while (d < total) {
+      final end = math.min(d + dash, total);
+      canvas.drawLine(a + dir * d, a + dir * end, paint);
+      d += dash + gap;
+    }
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (days.isEmpty) return;
+    final gridPaint = Paint()
+      ..color = gridColor
+      ..strokeWidth = 1;
+    // 两条常年基准虚线。
+    final yH = geo.yFor(geo.normalHigh);
+    final yL = geo.yFor(geo.normalLow);
+    _dashedLine(canvas, Offset(4, yH), Offset(size.width - 46, yH), gridPaint);
+    _dashedLine(canvas, Offset(4, yL), Offset(size.width - 46, yL), gridPaint);
+
+    final highPts = <Offset>[];
+    final lowPts = <Offset>[];
+    for (var i = 0; i < days.length; i++) {
+      highPts.add(Offset(geo.xFor(i), geo.yFor(geo.highs[i])));
+      lowPts.add(Offset(geo.xFor(i), geo.yFor(geo.lows[i])));
+    }
+    final hp = _smooth(highPts);
+    final lp = _smooth(lowPts);
+    canvas.drawPath(
+      hp,
+      Paint()
+        ..color = lineHigh
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.8
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+    canvas.drawPath(
+      lp,
+      Paint()
+        ..color = lineLow
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.8
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+    final dotPaint = Paint()..color = lineHigh;
+    for (final p in highPts) {
+      canvas.drawCircle(p, 2.2, dotPaint);
+    }
+    final highStyle = TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: labelColor, height: 1.0);
+    final lowStyle = TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: subLabelColor, height: 1.0);
+    for (var i = 0; i < days.length; i++) {
+      _label(canvas, '${geo.highs[i].round()}°', Offset(highPts[i].dx, highPts[i].dy - 15), highStyle);
+      _label(canvas, '${geo.lows[i].round()}°', Offset(lowPts[i].dx, lowPts[i].dy + 14), lowStyle);
+    }
+  }
+
+  void _label(Canvas canvas, String text, Offset center, TextStyle style) {
+    final tp = TextPainter(text: TextSpan(text: text, style: style), textDirection: TextDirection.ltr)..layout();
+    tp.paint(canvas, Offset(center.dx - tp.width / 2, center.dy - tp.height / 2));
+  }
+
+  @override
+  bool shouldRepaint(covariant _DailyRangePainter oldDelegate) => true;
 }
 
 // =============================================================================
@@ -997,23 +1094,911 @@ class LifeAdviceCard extends StatelessWidget {
 // 单日详情：进入 Breezy 风格的「天气情况」整页（日期条、昼/夜温度、逐小时曲线、降水概率、供热度日等）
 // =============================================================================
 
+// =============================================================================
+// Breezy Weather Material 3 Expressive 指标卡片网格（2 列）
+// =============================================================================
+
+const Color _kMetricBg = Color(0xFF181B1F);
+const Color _kMetricBg2 = Color(0xFF23272C);
+const Color _kMetricFg = Color(0xFFF4F7F9);
+const Color _kMetricSub = Color(0xFFAAB6C0);
+
+class MetricGrid extends StatelessWidget {
+  const MetricGrid({
+    super.key,
+    required this.data,
+    required this.sky,
+    required this.settings,
+    required this.onOpen,
+  });
+
+  final WeatherData data;
+  final SkyStyle sky;
+  final AppSettings settings;
+  final ValueChanged<DetailChart> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final cur = data.current;
+    final curDay = data.daily.isNotEmpty ? data.daily.first : null;
+    final astro = astroInfoFor(data, curDay);
+    final items = <Widget>[];
+    final detailsOn = settings.isSectionVisible(WeatherSection.details);
+    if (detailsOn) {
+      items.add(_WindMetricCard(data: data, settings: settings, onTap: () => onOpen(DetailChart.wind)));
+    }
+    if (settings.isSectionVisible(WeatherSection.air)) {
+      items.add(_AirMetricCard(data: data, onTap: () => onOpen(DetailChart.airQuality)));
+    }
+    if (detailsOn) {
+      items.add(_HumidityMetricCard(data: data, settings: settings, onTap: () => onOpen(DetailChart.humidity)));
+      items.add(_PressureMetricCard(data: data, settings: settings, onTap: () => onOpen(DetailChart.pressure)));
+      items.add(_UvMetricCard(data: data, onTap: () => onOpen(DetailChart.uv)));
+    }
+    if (settings.isSectionVisible(WeatherSection.sunMoon)) {
+      items.add(_SunMetricCard(data: data, astro: astro, settings: settings, onTap: () => onOpen(DetailChart.sunMoon)));
+      items.add(_MoonMetricCard(data: data, astro: astro, settings: settings, onTap: () => onOpen(DetailChart.sunMoon)));
+    }
+    if (items.isEmpty) return const SizedBox.shrink();
+
+    // 保持视频中“左圆右圆、左方右圆、左花右方…”的错落节奏，
+    // 每个卡片使用近似正方形尺寸，圆角卡片通过内部形状呈现圆形/花瓣形。
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = 12.0;
+        final w = (constraints.maxWidth - gap) / 2;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [for (final item in items) SizedBox(width: w, height: w, child: item)],
+        );
+      },
+    );
+  }
+}
+
+class _MetricCardFrame extends StatelessWidget {
+  const _MetricCardFrame({required this.child, required this.onTap, this.radius = 30, this.circle = false, this.background});
+
+  final Widget child;
+  final VoidCallback onTap;
+  final double radius;
+  final bool circle;
+  final Color? background;
+
+  @override
+  Widget build(BuildContext context) {
+    return PressableScale(
+      onTap: onTap,
+      scale: 0.95,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: background ?? _kMetricBg,
+          shape: circle ? BoxShape.circle : BoxShape.rectangle,
+          borderRadius: circle ? null : BorderRadius.circular(radius),
+        ),
+        child: ClipRRect(
+          borderRadius: circle ? BorderRadius.circular(999) : BorderRadius.circular(radius),
+          clipBehavior: Clip.antiAlias,
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+class _WindMetricCard extends StatelessWidget {
+  const _WindMetricCard({required this.data, required this.settings, required this.onTap});
+
+  final WeatherData data;
+  final AppSettings settings;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final cur = data.current;
+    final speed = cur.windSpeed ?? 0;
+    final parts = Fmt.wind(speed, settings.windUnit).split(' ');
+    final dir = WeatherUtils.windDirection(cur.windDir);
+    final dirDeg = (cur.windDir ?? 0) - 90;
+    return _MetricCardFrame(
+      onTap: onTap,
+      circle: true,
+      background: _kMetricBg,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          CustomPaint(painter: _WindCompassPainter(deg: dirDeg, bg: _kMetricBg)),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white.withValues(alpha: 0.05), width: 1.5),
+            ),
+          ),
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.air_rounded, size: 19, color: _kMetricFg),
+                      const SizedBox(width: 5),
+                      const Text('风况', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: _kMetricFg)),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          parts.first,
+                          style: const TextStyle(fontSize: 40, height: 1.05, fontWeight: FontWeight.w800, color: _kMetricFg),
+                        ),
+                        const SizedBox(width: 4),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 5),
+                          child: Text(
+                            parts.length > 1 ? parts.sublist(1).join(' ') : '',
+                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: _kMetricFg),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '来自$dir',
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: _kMetricSub),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WindCompassPainter extends CustomPainter {
+  _WindCompassPainter({required this.deg, required this.bg});
+  final double deg;
+  final Color bg;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height / 2);
+    final r = size.shortestSide / 2;
+    canvas.save();
+    canvas.clipPath(Path()..addOval(Rect.fromCircle(center: c, radius: r)));
+    canvas.drawCircle(c, r, Paint()..color = bg);
+
+    // 扇形渐变（指示来风方向）
+    canvas.save();
+    canvas.translate(c.dx, c.dy);
+    canvas.rotate(deg * math.pi / 180);
+    final wedge = Path()
+      ..moveTo(0, 0)
+      ..lineTo(-r * 0.62, -r * 0.76)
+      ..quadraticBezierTo(0, -r * 1.04, r * 0.62, -r * 0.76)
+      ..close();
+    canvas.drawPath(
+      wedge,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.bottomCenter,
+          end: Alignment.topCenter,
+          colors: [Color(0x1A9FB8D8), Color(0x88899CB8), Color(0x447C8FA8)],
+        ).createShader(Rect.fromCircle(center: Offset.zero, radius: r)),
+    );
+    // 扇形里的细密颗粒纹理
+    final speck = Paint()..color = Colors.white.withValues(alpha: 0.16);
+    for (var i = 0; i < 90; i++) {
+      final a = (i * 37.0) % 360 * math.pi / 180;
+      final rr = r * (0.25 + ((i * 53) % 100) / 160);
+      final x = math.cos(a) * rr * 0.55;
+      final y = -r * (0.45 + 0.42 * ((i * 29) % 100) / 100);
+      if (y < 0 && x.abs() < r * 0.62 * (-y / (r * 0.8)).clamp(0.2, 1.0)) {
+        canvas.drawCircle(Offset(x, y), 0.8, speck);
+      }
+    }
+    canvas.restore();
+
+    // 同心刻度环
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = Colors.white.withValues(alpha: 0.06);
+    canvas.drawCircle(c, r * 0.86, ring);
+    canvas.drawCircle(c, r * 0.64, ring);
+    canvas.drawCircle(c, r * 0.42, Paint()..style = PaintingStyle.stroke..strokeWidth = 1..color = Colors.white.withValues(alpha: 0.04));
+    // 中心柔光
+    canvas.drawCircle(
+      c,
+      r * 0.62,
+      Paint()
+        ..shader = RadialGradient(colors: [Colors.white.withValues(alpha: 0.07), Colors.transparent]).createShader(
+          Rect.fromCircle(center: c, radius: r * 0.62),
+        ),
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _WindCompassPainter oldDelegate) => oldDelegate.deg != deg || oldDelegate.bg != bg;
+}
+
+class _AirMetricCard extends StatelessWidget {
+  const _AirMetricCard({required this.data, required this.onTap});
+  final WeatherData data;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final aqi = data.air?.usAqi ?? data.air?.cnAqi ?? 0;
+    final info = aqiInfo(aqi);
+    final frac = (aqi / 300).clamp(0.0, 1.0);
+    return _MetricCardFrame(
+      onTap: onTap,
+      circle: true,
+      background: _kMetricBg,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(end: frac),
+        duration: const Duration(milliseconds: 900),
+        curve: Curves.easeOutCubic,
+        builder: (context, t, _) {
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              CustomPaint(painter: _RingGaugePainter(progress: t, color: Color(info.color), stroke: 8, startDeg: -215, sweepDeg: 250)),
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.apps_rounded, size: 18, color: _kMetricFg),
+                          const SizedBox(width: 5),
+                          const Text('空气质量', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: _kMetricFg)),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        aqi.round().toString(),
+                        style: const TextStyle(fontSize: 46, height: 1.05, fontWeight: FontWeight.w800, color: _kMetricFg),
+                      ),
+                      Text(
+                        info.name,
+                        style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500, color: _kMetricSub),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _RingGaugePainter extends CustomPainter {
+  _RingGaugePainter({
+    required this.progress,
+    required this.color,
+    this.stroke = 9,
+    this.startDeg = -215,
+    this.sweepDeg = 250,
+    this.trackColor = const Color(0xFF2A3036),
+  });
+
+  final double progress;
+  final Color color;
+  final double stroke;
+  final double startDeg;
+  final double sweepDeg;
+  final Color trackColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height / 2);
+    final radius = size.shortestSide / 2 - stroke / 2 - 4;
+    final rect = Rect.fromCircle(center: c, radius: radius);
+    final start = startDeg * math.pi / 180;
+    final sweep = sweepDeg * math.pi / 180;
+    final track = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round
+      ..color = trackColor;
+    canvas.drawArc(rect, start, sweep, false, track);
+    if (progress > 0.001) {
+      final active = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..strokeCap = StrokeCap.round
+        ..shader = SweepGradient(
+          startAngle: start,
+          endAngle: start + sweep,
+          colors: [Color.lerp(color, Colors.white, 0.08) ?? color, color, Color.lerp(color, Colors.black, 0.16) ?? color],
+          transform: const GradientRotation(0),
+        ).createShader(rect);
+      canvas.drawArc(rect, start, sweep * progress.clamp(0.0, 1.0), false, active);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _RingGaugePainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.color != color || oldDelegate.trackColor != trackColor;
+}
+
+class _HumidityMetricCard extends StatefulWidget {
+  const _HumidityMetricCard({required this.data, required this.settings, required this.onTap});
+  final WeatherData data;
+  final AppSettings settings;
+  final VoidCallback onTap;
+
+  @override
+  State<_HumidityMetricCard> createState() => _HumidityMetricCardState();
+}
+
+class _HumidityMetricCardState extends State<_HumidityMetricCard> with SingleTickerProviderStateMixin {
+  late final AnimationController _wave = AnimationController(vsync: this, duration: const Duration(seconds: 7))..repeat();
+
+  @override
+  void dispose() {
+    _wave.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cur = widget.data.current;
+    final hum = (cur.humidity ?? 0).clamp(0, 100).toDouble();
+    final dew = cur.dewPoint ?? dewPointApprox(cur.temp, cur.humidity);
+    return _MetricCardFrame(
+      onTap: widget.onTap,
+      radius: 30,
+      background: _kMetricBg,
+      child: AnimatedBuilder(
+        animation: _wave,
+        builder: (context, _) {
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              CustomPaint(
+                painter: _HumidityWavePainter(
+                  level: (0.18 + hum / 100 * 0.72).clamp(0.2, 0.92),
+                  phase: _wave.value * math.pi * 2,
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 12, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.water_drop_outlined, size: 19, color: _kMetricFg),
+                        const SizedBox(width: 5),
+                        const Flexible(
+                          child: Text(
+                            '相对湿度',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: _kMetricFg),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const Spacer(),
+                    TweenAnimationBuilder<double>(
+                      tween: Tween(end: hum),
+                      duration: const Duration(milliseconds: 900),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, v, _) => Text(
+                        '${v.round()}%',
+                        style: const TextStyle(fontSize: 42, height: 1.05, fontWeight: FontWeight.w800, color: Colors.white),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFDDD7F5).withValues(alpha: 0.92),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Text(
+                            dew == null ? '—' : Fmt.temp(dew, widget.settings.tempUnit),
+                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF3A3560)),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        const Text('露点', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Colors.white)),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _HumidityWavePainter extends CustomPainter {
+  _HumidityWavePainter({required this.level, required this.phase});
+  final double level;
+  final double phase;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final topY = h * (1 - level);
+    final rect = Rect.fromLTWH(0, 0, w, h);
+    // 背层波浪
+    final back = Path()..moveTo(0, topY);
+    for (double x = 0; x <= w; x += 4) {
+      final y = topY + math.sin((x / w) * math.pi * 2.4 + phase * 0.8) * (h * 0.025);
+      back.lineTo(x, y);
+    }
+    back
+      ..lineTo(w, h)
+      ..lineTo(0, h)
+      ..close();
+    canvas.drawPath(
+      back,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [const Color(0xFF8474CC).withValues(alpha: 0.55), const Color(0xFF5C5AA8).withValues(alpha: 0.55)],
+        ).createShader(rect),
+    );
+    // 前层波浪
+    final front = Path()..moveTo(0, topY + 4);
+    for (double x = 0; x <= w; x += 4) {
+      final y = topY + 4 + math.sin((x / w) * math.pi * 2.0 - phase) * (h * 0.03);
+      front.lineTo(x, y);
+    }
+    front
+      ..lineTo(w, h)
+      ..lineTo(0, h)
+      ..close();
+    canvas.drawPath(
+      front,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF8576D2), Color(0xFF6C63B8), Color(0xFF5D59A6)],
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _HumidityWavePainter oldDelegate) =>
+      oldDelegate.level != level || oldDelegate.phase != phase;
+}
+
+class _PressureMetricCard extends StatelessWidget {
+  const _PressureMetricCard({required this.data, required this.settings, required this.onTap});
+  final WeatherData data;
+  final AppSettings settings;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = data.current.pressure ?? 1013.25;
+    final frac = ((p - 950) / 100).clamp(0.0, 1.0);
+    final converted = Fmt.pressure(p, settings.pressureUnit);
+    final parts = converted.split(' ');
+    return _MetricCardFrame(
+      onTap: onTap,
+      circle: true,
+      background: _kMetricBg,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(end: frac),
+        duration: const Duration(milliseconds: 900),
+        curve: Curves.easeOutCubic,
+        builder: (context, t, _) {
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              CustomPaint(
+                painter: _RingGaugePainter(
+                  progress: t,
+                  color: const Color(0xFF3B7C86),
+                  stroke: 11,
+                  startDeg: 130,
+                  sweepDeg: 280,
+                  trackColor: const Color(0xFF1D3036),
+                ),
+              ),
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.speed_rounded, size: 19, color: _kMetricFg),
+                          SizedBox(width: 5),
+                          Text('气压', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: _kMetricFg)),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        parts.first,
+                        style: const TextStyle(fontSize: 38, height: 1.05, fontWeight: FontWeight.w800, color: _kMetricFg),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        parts.length > 1 ? parts.sublist(1).join(' ') : Fmt.pressureUnitLabel(settings.pressureUnit),
+                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: _kMetricFg),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _UvMetricCard extends StatelessWidget {
+  const _UvMetricCard({required this.data, required this.onTap});
+  final WeatherData data;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final uv = data.current.uvIndex ?? 0;
+    final lvl = WeatherUtils.uvLevel(uv);
+    return PressableScale(
+      onTap: onTap,
+      scale: 0.95,
+      child: CustomPaint(
+        painter: _FlowerPainter(),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
+          child: Column(
+            children: [
+              const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.wb_sunny_outlined, size: 18, color: _kMetricFg),
+                  SizedBox(width: 5),
+                  Text('紫外线指数', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: _kMetricFg)),
+                ],
+              ),
+              const SizedBox(height: 2),
+              TweenAnimationBuilder<double>(
+                tween: Tween(end: uv),
+                duration: const Duration(milliseconds: 800),
+                curve: Curves.easeOutCubic,
+                builder: (context, v, _) => Text(
+                  v.round().toString(),
+                  style: const TextStyle(fontSize: 40, height: 1.02, fontWeight: FontWeight.w800, color: _kMetricFg),
+                ),
+              ),
+              Text(
+                lvl.$1,
+                style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: _kMetricFg),
+              ),
+              const Spacer(),
+              CustomPaint(
+                size: const Size(double.infinity, 18),
+                painter: _UvDotsPainter(uv: uv),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FlowerPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height / 2);
+    final r = size.shortestSide / 2;
+    final path = Path();
+    const lobes = 12;
+    const steps = 120;
+    for (var i = 0; i <= steps; i++) {
+      final a = i / steps * math.pi * 2;
+      final rr = r * (0.9 + 0.075 * math.cos(a * lobes));
+      final p = Offset(c.dx + math.cos(a) * rr, c.dy + math.sin(a) * rr);
+      if (i == 0) {
+        path.moveTo(p.dx, p.dy);
+      } else {
+        path.lineTo(p.dx, p.dy);
+      }
+    }
+    path.close();
+    canvas.drawPath(path, Paint()..color = _kMetricBg);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..color = Colors.white.withValues(alpha: 0.05),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _UvDotsPainter extends CustomPainter {
+  _UvDotsPainter({required this.uv});
+  final double uv;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const colors = [
+      Color(0xFF43D67B),
+      Color(0xFFF2D21B),
+      Color(0xFFF2A31B),
+      Color(0xFFEF5B38),
+      Color(0xFFEF2F69),
+      Color(0xFFB52BC4),
+      Color(0xFF7A4CD6),
+    ];
+    final cx = size.width / 2;
+    final cy = size.height / 2 + 2;
+    final radius = size.width * 0.42;
+    final activeIdx = uv < 3 ? 0 : (uv < 6 ? 1 : (uv < 8 ? 2 : (uv < 11 ? 3 : 4)));
+    for (var i = 0; i < 7; i++) {
+      final a = math.pi * (1.02 - i * 0.17);
+      final p = Offset(cx + math.cos(a) * radius, cy - math.sin(a) * radius * 0.42);
+      final active = i == activeIdx;
+      if (active) {
+        canvas.drawCircle(p, 8, Paint()..color = colors[i].withValues(alpha: 0.28));
+      }
+      canvas.drawCircle(p, active ? 5.6 : 4.2, Paint()..color = colors[i].withValues(alpha: active ? 1 : 0.32));
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _UvDotsPainter oldDelegate) => oldDelegate.uv != uv;
+}
+
+class _SunMetricCard extends StatelessWidget {
+  const _SunMetricCard({required this.data, required this.astro, required this.settings, required this.onTap});
+  final WeatherData data;
+  final AstroInfo astro;
+  final AppSettings settings;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    double progress;
+    if (now.isBefore(astro.sunrise)) {
+      progress = 0.04;
+    } else if (now.isAfter(astro.sunset)) {
+      progress = 0.96;
+    } else {
+      progress = now.difference(astro.sunrise).inSeconds / astro.sunset.difference(astro.sunrise).inSeconds;
+    }
+    return _MetricCardFrame(
+      onTap: onTap,
+      radius: 30,
+      background: _kMetricBg,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.wb_sunny_outlined, size: 19, color: _kMetricFg),
+                SizedBox(width: 6),
+                Text('太阳', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: _kMetricFg)),
+              ],
+            ),
+            Expanded(
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(end: progress.clamp(0.02, 0.98)),
+                duration: const Duration(milliseconds: 1100),
+                curve: Curves.easeOutCubic,
+                builder: (context, p, _) => CustomPaint(
+                  size: const Size(double.infinity, double.infinity),
+                  painter: _SunMoonCardPainter(progress: p, isSun: true),
+                ),
+              ),
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(Fmt.clock(astro.sunrise, true), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: _kMetricFg)),
+                Text(Fmt.clock(astro.sunset, true), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: _kMetricFg)),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MoonMetricCard extends StatelessWidget {
+  const _MoonMetricCard({required this.data, required this.astro, required this.settings, required this.onTap});
+  final WeatherData data;
+  final AstroInfo astro;
+  final AppSettings settings;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final rise = astro.moonrise;
+    final set = astro.moonset;
+    double progress;
+    if (now.isBefore(rise)) {
+      progress = 0.08;
+    } else if (now.isAfter(set)) {
+      progress = 0.94;
+    } else {
+      progress = now.difference(rise).inSeconds / math.max(1, set.difference(rise).inSeconds);
+    }
+    return _MetricCardFrame(
+      onTap: onTap,
+      radius: 30,
+      background: _kMetricBg,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.nightlight_outlined, size: 18, color: _kMetricFg),
+                SizedBox(width: 6),
+                Text('月亮', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: _kMetricFg)),
+              ],
+            ),
+            Expanded(
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(end: progress.clamp(0.04, 0.96)),
+                duration: const Duration(milliseconds: 1100),
+                curve: Curves.easeOutCubic,
+                builder: (context, p, _) => CustomPaint(
+                  size: const Size(double.infinity, double.infinity),
+                  painter: _SunMoonCardPainter(progress: p, isSun: false, fraction: astro.phaseFraction),
+                ),
+              ),
+            ),
+            Row(
+              children: [
+                Text(Fmt.clock(rise, true), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: _kMetricFg)),
+                Expanded(
+                  child: Text(
+                    astro.phaseName,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: _kMetricSub),
+                  ),
+                ),
+                Text(Fmt.clock(set, true), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: _kMetricFg)),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SunMoonCardPainter extends CustomPainter {
+  _SunMoonCardPainter({required this.progress, required this.isSun, this.fraction = 0.5});
+  final double progress;
+  final bool isSun;
+  final double fraction;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final baseY = h - 4;
+    final r = math.min(w * 0.46, h * 0.92);
+    final c = Offset(w / 2, baseY);
+    final rect = Rect.fromCircle(center: c, radius: r);
+    final lineColor = isSun ? const Color(0xFFD7A23B) : const Color(0xFF7D93A9);
+    // 地平虚线
+    final dash = Paint()
+      ..color = Colors.white.withValues(alpha: 0.18)
+      ..strokeWidth = 1;
+    for (double x = 4; x < w; x += 8) {
+      canvas.drawLine(Offset(x, baseY), Offset(x + 4, baseY), dash);
+    }
+    // 弧线（从左到右的上半圆）
+    canvas.drawArc(
+      rect,
+      math.pi,
+      -math.pi,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = isSun ? 3.2 : 2.2
+        ..strokeCap = StrokeCap.round
+        ..shader = LinearGradient(
+          colors: isSun
+              ? [const Color(0xFF8A5D18), const Color(0xFFF6C453), const Color(0xFFE7A93B)]
+              : [const Color(0xFF3F4E60), const Color(0xFF9FB4CB), const Color(0xFF5E7085)],
+        ).createShader(rect),
+    );
+    // 弧下淡淡填充
+    final fill = Path()..arcTo(rect, math.pi, -math.pi, false)..close();
+    canvas.drawPath(
+      fill,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            (isSun ? const Color(0xFFFFC94D) : const Color(0xFF8FA5BD)).withValues(alpha: 0.11),
+            Colors.transparent,
+          ],
+        ).createShader(rect),
+    );
+    final angle = math.pi - progress.clamp(0.0, 1.0) * math.pi;
+    final pos = Offset(c.dx + math.cos(angle) * r, c.dy - math.sin(angle) * r);
+    if (isSun) {
+      canvas.drawCircle(pos, 14, Paint()..color = const Color(0xFFF6B93B).withValues(alpha: 0.22));
+      canvas.drawCircle(pos, 9, Paint()..color = const Color(0xFFF7BC3F));
+      canvas.drawCircle(pos, 5.5, Paint()..color = const Color(0xFFFFE082));
+    } else {
+      canvas.drawCircle(pos, 12, Paint()..color = const Color(0xFFB8C9DC).withValues(alpha: 0.16));
+      canvas.drawCircle(pos, 7, Paint()..color = const Color(0xFFD9E5F2));
+      canvas.drawCircle(pos + const Offset(2.6, -1.4), 5.6, Paint()..color = _kMetricBg);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _SunMoonCardPainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.isSun != isSun;
+}
+
 Future<void> showDailyDetailSheet(
   BuildContext context, {
   required DailyPoint day,
   required WeatherData data,
   required SkyStyle sky,
+  DetailChart chart = DetailChart.conditions,
 }) {
   final settings = _SettingsScope.of(context);
   var index = data.daily.indexWhere((d) => Fmt.isSameDay(d.date, day.date));
   if (index < 0) index = 0;
-  return Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => WeatherDetailPage(
-        data: data,
-        settings: settings,
-        initialDayIndex: index,
-      ),
-    ),
+  return openWeatherDetail(
+    context,
+    data: data,
+    settings: settings,
+    initialDayIndex: index,
+    initialChart: chart,
   );
 }
 

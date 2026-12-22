@@ -135,14 +135,16 @@ class FakeWeatherService extends WeatherService {
   String? lastTimezone;
   String? lastCityName;
   String? lastAdmin1;
+  bool lastIsCurrentLocation = false;
 
   /// 设置下一次（及之后）fetchWeather 抛出的错误消息；传 null 恢复成功。
   void failWith(String? message) => lastError = message;
 
   @override
-  Future<WeatherData> fetchWeather(double latitude, double longitude, {String? timezone, String? cityName, String? admin1}) async {
+  Future<WeatherData> fetchWeather(double latitude, double longitude, {String? timezone, String? cityName, String? admin1, bool isCurrentLocation = false}) async {
     lastCityName = cityName;
     lastAdmin1 = admin1;
+    lastIsCurrentLocation = isCurrentLocation;
     lastApi = api;
     lastTimezone = timezone;
     final index = calls < _results.length ? calls : _results.length - 1;

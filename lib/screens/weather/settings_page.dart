@@ -176,7 +176,7 @@ class SettingsPage extends StatelessWidget {
                   icon: Icons.cloud_outlined,
                   title: '天气数据',
                   detail:
-                      '当前使用 ${settings.weatherApi.label}（${settings.weatherApi.host}）；城市搜索使用 Open-Meteo 地理编码。全部为免费、无需 API Key 的公开接口，可在上方「天气数据源」中随时更换。',
+                      '当前使用 ${settings.weatherApi.label}（${settings.weatherApi.host}）；城市搜索使用 Open-Meteo 地理编码。全部为免费、无需自行申请 API Key 的公开接口，可在上方「天气数据源」中随时更换。',
                 ),
                 const SizedBox(height: 12),
                 _InfoRow(
@@ -221,7 +221,7 @@ class SettingsPage extends StatelessWidget {
                       Text('晴时 SmartWeatherTime', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: scheme.onSurface)),
                       const SizedBox(height: 3),
                       Text(
-                        '版本 1.5.0 · 天气、日历、时钟三合一',
+                        '版本 1.6.0 · 天气、日历、时钟三合一',
                         style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
                       ),
                       const SizedBox(height: 2),
@@ -327,7 +327,7 @@ class _DataSourceSection extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(6, 10, 6, 0),
           child: Text(
-            '切换后立即用新接口重新获取所有城市的天气。中国天气网为中国气象局官方数据（免 Key，国内省 / 市 / 县更准，含中国标准 AQI 与 5 天预报，但暂无逐小时、分钟级降水与日出日落，仅收录国内城市）；wttr.in 与 MET Norway 不提供空气质量与分钟级降水，对应卡片会显示「暂无数据」或自动隐藏。Android 常驻通知 / 桌面小组件的后台自动刷新目前仅支持 Open-Meteo，应用打开时会同步所选接口的最新数据。浏览器（Web）中 wttr.in 与 MET Norway 可能受跨域限制，推荐在 Android 端使用。',
+            '切换后立即用新接口重新获取所有城市的天气。「中国天气」参考开源项目 Breezy Weather 的 China 数据源实现（小米天气接口，数据来自北京天气 / 彩云天气 / 中国环境监测总站）：含实况、逐小时、15 天预报、2 小时分钟级降水、中国标准 AQI 与日出日落，仅覆盖中国大陆城市，海外城市请选 Open-Meteo。Android 常驻通知 / 桌面小组件的后台自动刷新目前仅支持 Open-Meteo，应用打开时会同步所选接口的最新数据。',
             style: TextStyle(fontSize: 11.5, height: 1.5, color: scheme.onSurfaceVariant),
           ),
         ),
@@ -396,7 +396,7 @@ class _DataSourceSection extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(6, 10, 6, 0),
           child: Text(
-            'IP 定位只能到城市级：运营商的 IP 出口常登记在省会（例如山西临汾霍州的宽带 / 手机 IP 往往显示为太原），这不是故障——需要区县级精度时请开启上方「优先使用系统定位」并授予位置权限。IP 服务只请求选中的那一个，失败时直接提示、不会改用其他定位接口。城市搜索（地理编码）仍由 Open-Meteo 提供，支持「霍州」等中文县级市名（自动转拼音检索，名称由 BigDataCloud 免费逆地理编码中文化）。所有服务均为免费、无需 API Key 的公开接口，部分有频率限制。',
+            'IP 定位只能到城市级：运营商的 IP 出口常登记在省会（例如山西临汾霍州的宽带 / 手机 IP 往往显示为太原），这不是故障——需要区县级精度时请开启上方「优先使用系统定位」并授予位置权限。IP 服务只请求选中的那一个，失败时直接提示、不会改用其他定位接口。城市搜索（地理编码）仍由 Open-Meteo 提供，支持「霍州」等中文县级市名（自动转拼音检索，名称由 BigDataCloud 免费逆地理编码中文化）。所有服务均为免费、无需自行申请 API Key 的公开接口（中国天气使用项目内置的公开 appKey），部分有频率限制。',
             style: TextStyle(fontSize: 11.5, height: 1.5, color: scheme.onSurfaceVariant),
           ),
         ),

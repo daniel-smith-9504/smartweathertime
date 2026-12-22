@@ -1,11 +1,11 @@
-/// 可选的天气数据源与 IP 定位服务：全部为免费、无需 API Key 的公开接口。
+/// 可选的天气数据源与 IP 定位服务：全部免费、无需用户自行申请 API Key。
 library;
 
 /// 天气接口。用户在「设置 → 天气数据源」里自行选择。
 enum WeatherApi {
   openMeteo(
     label: 'Open-Meteo',
-    tagline: '功能最全 · 推荐',
+    tagline: '全球覆盖 · 功能最全',
     host: 'api.open-meteo.com',
     description: '逐小时 48 小时、7 天预报、15 分钟降水与空气质量（US AQI + 6 项污染物），支持中文城市与地名，全球覆盖。',
     attribution: '数据来源：Open-Meteo（CC BY 4.0）· 天气信息仅供参考',
@@ -13,35 +13,15 @@ enum WeatherApi {
     hasMinutely: true,
     hasSunrise: true,
   ),
-  wttrIn(
-    label: 'wttr.in',
-    tagline: '轻量 · 3 天预报',
-    host: 'wttr.in',
-    description: 'WorldWeatherOnline 数据，3 天预报（每 3 小时一个节点），含体感、湿度、风速、紫外线与日出日落；无空气质量与分钟级降水。',
-    attribution: '数据来源：wttr.in（WorldWeatherOnline）· 天气信息仅供参考',
-    hasAirQuality: false,
-    hasMinutely: false,
-    hasSunrise: true,
-  ),
-  metNorway(
-    label: 'MET Norway',
-    tagline: '逐小时 · 7 天预报',
-    host: 'api.met.no',
-    description: '挪威气象研究所开放数据：逐小时约 65 小时、之后每 6 小时延伸至 10 天，含风力、湿度、气压与云量；无空气质量、分钟级降水与日出日落。',
-    attribution: '数据来源：MET Norway（CC BY 4.0）· 天气信息仅供参考',
-    hasAirQuality: false,
-    hasMinutely: false,
-    hasSunrise: false,
-  ),
-  weatherCn(
-    label: '中国天气网',
-    tagline: '国内官方 · 免 Key',
-    host: 'd1.weather.com.cn',
-    description: '中国气象局公共气象服务中心官方数据（免 API Key）：实况温度、天气、风向风速、湿度、气压、能见度、中国标准 AQI 与 5 天预报，覆盖国内省 / 市 / 县（含县级市，如霍州）；暂不含逐小时与分钟级降水。',
-    attribution: '数据来源：中国天气网（weather.com.cn）· 天气信息仅供参考',
+  china(
+    label: '中国天气',
+    tagline: '国内首选 · 15 天预报',
+    host: 'weatherapi.market.xiaomi.com',
+    description: '数据与实现参考开源项目 Breezy Weather 的 China 数据源（小米天气接口，数据来自北京天气 / 彩云天气 / 中国环境监测总站）：实况、逐小时预报、15 天预报、2 小时分钟级降水、空气质量（AQI 与 6 项污染物）、日出日落；覆盖中国大陆城市，使用内置公开 appKey，无需自行申请。',
+    attribution: '数据来源：北京天气 · 彩云天气 · 中国环境监测总站（经小米天气接口）· 天气信息仅供参考',
     hasAirQuality: true,
-    hasMinutely: false,
-    hasSunrise: false,
+    hasMinutely: true,
+    hasSunrise: true,
   );
 
   const WeatherApi({
@@ -80,6 +60,8 @@ enum WeatherApi {
   bool get supportsNativeBackgroundRefresh => this == WeatherApi.openMeteo;
 
   static WeatherApi fromId(String? id) {
+    // v1.5.0 曾提供「中国天气网（weatherCn）」，现已改为参考 Breezy Weather 实现的「中国天气（china）」。
+    if (id == 'weatherCn') return WeatherApi.china;
     for (final v in WeatherApi.values) {
       if (v.name == id) return v;
     }
@@ -100,24 +82,6 @@ enum IpGeoProvider {
     host: 'api.ip.sb',
     endpoint: 'https://api.ip.sb/geoip',
     description: '英文城市名，响应快，含经纬度与时区。',
-  ),
-  geojs(
-    label: 'GeoJS',
-    host: 'get.geojs.io',
-    endpoint: 'https://get.geojs.io/v1/ip/geo.json',
-    description: '英文地区名（部分 IP 只精确到区域，自动用区域名代替城市），含经纬度与时区。',
-  ),
-  ipinfo(
-    label: 'ipinfo.io',
-    host: 'ipinfo.io',
-    endpoint: 'https://ipinfo.io/json',
-    description: '英文城市名，免费额度有限；国家字段为两位代码（如 CN）。',
-  ),
-  ipapiis(
-    label: 'ipapi.is',
-    host: 'api.ipapi.is',
-    endpoint: 'https://api.ipapi.is/',
-    description: '英文城市名，免费层有频率限制，含经纬度与时区。',
   );
 
   const IpGeoProvider({

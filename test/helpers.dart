@@ -133,12 +133,16 @@ class FakeWeatherService extends WeatherService {
   /// 最近一次调用时服务上生效的数据源与传入的城市时区（用于验证 AppState 的切换逻辑）。
   WeatherApi? lastApi;
   String? lastTimezone;
+  String? lastCityName;
+  String? lastAdmin1;
 
   /// 设置下一次（及之后）fetchWeather 抛出的错误消息；传 null 恢复成功。
   void failWith(String? message) => lastError = message;
 
   @override
-  Future<WeatherData> fetchWeather(double latitude, double longitude, {String? timezone}) async {
+  Future<WeatherData> fetchWeather(double latitude, double longitude, {String? timezone, String? cityName, String? admin1}) async {
+    lastCityName = cityName;
+    lastAdmin1 = admin1;
     lastApi = api;
     lastTimezone = timezone;
     final index = calls < _results.length ? calls : _results.length - 1;

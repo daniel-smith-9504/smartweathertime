@@ -283,6 +283,7 @@ class MinutelyPoint {
 class AirQuality {
   const AirQuality({
     this.usAqi,
+    this.cnAqi,
     this.europeanAqi,
     this.pm10,
     this.pm25,
@@ -294,6 +295,9 @@ class AirQuality {
   });
 
   final double? usAqi;
+
+  /// 中国标准 AQI（中国天气网等国内数据源提供；与 US AQI 分级口径不同，单独存放避免误标）。
+  final double? cnAqi;
   final double? europeanAqi;
   final double? pm10;
   final double? pm25;
@@ -303,10 +307,11 @@ class AirQuality {
   final double? o3;
   final Map<String, double?>? pollen;
 
-  bool get isEmpty => usAqi == null && europeanAqi == null && pm25 == null && pm10 == null;
+  bool get isEmpty => usAqi == null && cnAqi == null && europeanAqi == null && pm25 == null && pm10 == null;
 
   Map<String, dynamic> toJson() => {
         'usAqi': usAqi,
+        'cnAqi': cnAqi,
         'europeanAqi': europeanAqi,
         'pm10': pm10,
         'pm25': pm25,
@@ -319,6 +324,7 @@ class AirQuality {
 
   factory AirQuality.fromJson(Map<String, dynamic> j) => AirQuality(
         usAqi: _toDouble(j['usAqi']),
+        cnAqi: _toDouble(j['cnAqi']),
         europeanAqi: _toDouble(j['europeanAqi']),
         pm10: _toDouble(j['pm10']),
         pm25: _toDouble(j['pm25']),

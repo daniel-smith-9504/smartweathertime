@@ -221,7 +221,7 @@ class SettingsPage extends StatelessWidget {
                       Text('晴时 SmartWeatherTime', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: scheme.onSurface)),
                       const SizedBox(height: 3),
                       Text(
-                        '版本 1.4.0 · 天气、日历、时钟三合一',
+                        '版本 1.5.0 · 天气、日历、时钟三合一',
                         style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
                       ),
                       const SizedBox(height: 2),
@@ -327,7 +327,7 @@ class _DataSourceSection extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(6, 10, 6, 0),
           child: Text(
-            '切换后立即用新接口重新获取所有城市的天气。wttr.in 与 MET Norway 不提供空气质量与分钟级降水，对应卡片会显示「暂无数据」或自动隐藏；Android 常驻通知 / 桌面小组件的后台自动刷新目前仅支持 Open-Meteo，应用打开时会同步所选接口的最新数据。浏览器（Web）中 wttr.in 与 MET Norway 可能受跨域限制，推荐在 Android 端使用。',
+            '切换后立即用新接口重新获取所有城市的天气。中国天气网为中国气象局官方数据（免 Key，国内省 / 市 / 县更准，含中国标准 AQI 与 5 天预报，但暂无逐小时、分钟级降水与日出日落，仅收录国内城市）；wttr.in 与 MET Norway 不提供空气质量与分钟级降水，对应卡片会显示「暂无数据」或自动隐藏。Android 常驻通知 / 桌面小组件的后台自动刷新目前仅支持 Open-Meteo，应用打开时会同步所选接口的最新数据。浏览器（Web）中 wttr.in 与 MET Norway 可能受跨域限制，推荐在 Android 端使用。',
             style: TextStyle(fontSize: 11.5, height: 1.5, color: scheme.onSurfaceVariant),
           ),
         ),

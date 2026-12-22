@@ -182,7 +182,13 @@ class AppState extends ChangeNotifier {
     _errors.remove(key);
     if (!silent) notifyListeners();
     try {
-      final data = await _weatherService.fetchWeather(city.latitude, city.longitude, timezone: city.timezone);
+      final data = await _weatherService.fetchWeather(
+        city.latitude,
+        city.longitude,
+        timezone: city.timezone,
+        cityName: city.name,
+        admin1: city.admin1,
+      );
       _weather[key] = data;
       _refreshedThisSession.add(key);
       _errors.remove(key);

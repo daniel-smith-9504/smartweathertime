@@ -197,7 +197,7 @@ class WeatherUtils {
 
     // 运动
     final wind = cur.windSpeed ?? 0;
-    final aqi = data.air?.usAqi ?? 0;
+    final aqi = data.air?.usAqi ?? data.air?.cnAqi ?? 0;
     String sport;
     if (raining || cur.kind == WeatherKind.snow || wind >= 30 || aqi > 150) {
       sport = '天气或空气条件不佳，建议改为室内运动。';
@@ -237,11 +237,11 @@ class WeatherUtils {
     advice.add(LifeAdvice(icon: 'sun', title: '防晒', detail: sun, tone: 4));
 
     // 空气质量提示
-    if (data.air != null && (data.air!.usAqi ?? 0) > 100) {
+    if (aqi > 100) {
       advice.add(LifeAdvice(
         icon: 'mask',
         title: '空气',
-        detail: aqiLevel(data.air!.usAqi).$3,
+        detail: aqiLevel(aqi).$3,
         tone: 5,
       ));
     }

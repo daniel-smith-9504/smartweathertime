@@ -26,6 +26,7 @@ WeatherData buildSampleWeather({
   double? pm10 = 45,
   List<double>? minutelyPrecip,
   DateTime? utcNow,
+  int dailyCount = 7,
 }) {
   const offsetSeconds = 8 * 3600;
   final u = (utcNow ?? DateTime.now().toUtc());
@@ -52,7 +53,7 @@ WeatherData buildSampleWeather({
     );
   });
 
-  final daily = List<DailyPoint>.generate(7, (i) {
+  final daily = List<DailyPoint>.generate(dailyCount, (i) {
     final d = DateTime(cityNow.year, cityNow.month, cityNow.day).add(Duration(days: i));
     return DailyPoint(
       date: d,

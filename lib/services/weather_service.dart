@@ -147,7 +147,7 @@ class WeatherService {
         'minutely_15': 'precipitation,precipitation_probability',
         'daily': _dailyVars,
         'timezone': 'auto',
-        'forecast_days': '7',
+        'forecast_days': '15',
       });
 
   Uri airUri(double latitude, double longitude) => Uri.https(_airHost, '/v1/air-quality', {

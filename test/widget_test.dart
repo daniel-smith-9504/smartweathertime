@@ -119,6 +119,16 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('接口返回 15 天时完整展示 15 天预报（不再截断为 7 天）', (tester) async {
+    final weather = FakeWeatherService(results: [buildSampleWeather(dailyCount: 15)]);
+    await pumpApp(tester, weather: weather);
+
+    expect(find.text('15 天预报'), findsWidgets);
+    expect(find.textContaining('7 天预报'), findsNothing);
+
+    await unmount(tester);
+  });
+
   testWidgets('天气加载失败时展示错误态，点击「重新加载」后恢复', (tester) async {
     final weather = FakeWeatherService()..failWith('网络连接失败，请检查网络后重试');
     await pumpApp(tester, weather: weather);

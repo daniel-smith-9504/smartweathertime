@@ -173,7 +173,7 @@ class _HourlyCardState extends State<HourlyCard> {
 }
 
 // =============================================================================
-// 7 天预报
+// 多日预报（最多 15 天：中国天气 15 天，Open-Meteo 15 天）
 // =============================================================================
 
 class DailyCard extends StatelessWidget {
@@ -182,26 +182,31 @@ class DailyCard extends StatelessWidget {
   final WeatherData data;
   final SkyStyle sky;
 
+  /// 最多展示 15 天（中国天气与 Open-Meteo 均请求 15 天）。
+  static const int maxDays = 15;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final settings = _SettingsScope.of(context);
-    final days = data.daily.take(7).toList();
+    final days = data.daily.take(maxDays).toList();
     if (days.isEmpty) return const SizedBox.shrink();
     final today = data.cityNow();
+    final compact = days.length <= 7;
+    final title = days.length >= maxDays ? '$maxDays 天预报' : '${days.length} 天预报';
 
     return BreezyCard(
       color: sky.card,
       borderColor: sky.cardBorder,
-      padding: const EdgeInsets.fromLTRB(12, 18, 12, 14),
+      padding: EdgeInsets.fromLTRB(compact ? 12 : 8, 18, compact ? 12 : 8, compact ? 14 : 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
+            padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 10),
             child: SectionTitle(
               icon: Icons.calendar_month_rounded,
-              title: days.length >= 7 ? '7 天预报' : '${days.length} 天预报',
+              title: title,
               trailing: Text(
                 '点击日期看详情',
                 style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant, fontWeight: FontWeight.w500),
@@ -209,40 +214,252 @@ class DailyCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final colW = constraints.maxWidth / days.length;
-              return Column(
-                children: [
-                  Row(
-                    children: [
-                      for (var i = 0; i < days.length; i++)
-                        SizedBox(
-                          width: colW,
-                          child: _DayColumn(
-                            day: days[i],
-                            isToday: Fmt.isSameDay(days[i].date, today),
-                            label: Fmt.dayLabel(days[i].date, today),
-                            onTap: () => showDailyDetailSheet(context, day: days[i], data: data, sky: sky),
+          if (compact)
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final colW = constraints.maxWidth / days.length;
+                return Column(
+                  children: [
+                    Row(
+                      children: [
+                        for (var i = 0; i < days.length; i++)
+                          SizedBox(
+                            width: colW,
+                            child: _DayColumn(
+                              day: days[i],
+                              isToday: Fmt.isSameDay(days[i].date, today),
+                              label: Fmt.dayLabel(days[i].date, today),
+                              onTap: () => showDailyDetailSheet(context, day: days[i], data: data, sky: sky),
+                            ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    DailyRangeChart(
+                      days: days,
+                      tempUnit: settings.tempUnit,
+                      highColor: const Color(0xFFF08A4B),
+                      lowColor: const Color(0xFF3B8FE8),
+                      labelColor: scheme.onSurface,
+                      lowLabelColor: scheme.onSurfaceVariant,
+                      height: 104,
+                    ),
+                  ],
+                );
+              },
+            )
+          else
+            _LongRangeDailyList(
+              days: days,
+              data: data,
+              today: today,
+              tempUnit: settings.tempUnit,
+              sky: sky,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 超过 7 天时改为纵向列表：每天一行（日期、天气、降水概率、高低温区间条），
+/// 避免 15 列挤在一行放不下，同时 15 天都能直接滚动看到。
+class _LongRangeDailyList extends StatelessWidget {
+  const _LongRangeDailyList({
+    required this.days,
+    required this.data,
+    required this.today,
+    required this.tempUnit,
+    required this.sky,
+  });
+
+  final List<DailyPoint> days;
+  final WeatherData data;
+  final DateTime today;
+  final TempUnit tempUnit;
+  final SkyStyle sky;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    final highs = <double>[];
+    final lows = <double>[];
+    for (final d in days) {
+      highs.add(Fmt.convertTemp(d.tempMax ?? d.tempMin ?? 0, tempUnit));
+      lows.add(Fmt.convertTemp(d.tempMin ?? d.tempMax ?? 0, tempUnit));
+    }
+    var minV = lows.reduce(math.min);
+    var maxV = highs.reduce(math.max);
+    if ((maxV - minV).abs() < 1) {
+      maxV += 1;
+      minV -= 1;
+    }
+    final span = maxV - minV;
+
+    return Column(
+      children: [
+        for (var i = 0; i < days.length; i++) ...[
+          if (i > 0)
+            Divider(height: 1, indent: 10, endIndent: 10, color: scheme.outlineVariant.withValues(alpha: 0.35)),
+          _buildRow(context, i, highs[i], lows[i], minV, span),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildRow(BuildContext context, int i, double high, double low, double minV, double span) {
+    final scheme = Theme.of(context).colorScheme;
+    final day = days[i];
+    final isToday = Fmt.isSameDay(day.date, today);
+    final prob = day.precipProbMax ?? 0;
+    final rainColor = const Color(0xFF3B8FE8);
+
+    return InkWell(
+      onTap: () => showDailyDetailSheet(context, day: day, data: data, sky: sky),
+      borderRadius: BorderRadius.circular(14),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 46,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    Fmt.dayLabel(day.date, today),
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: isToday ? FontWeight.w800 : FontWeight.w700,
+                      color: isToday ? scheme.primary : scheme.onSurface,
+                    ),
                   ),
-                  const SizedBox(height: 4),
-                  DailyRangeChart(
-                    days: days,
-                    tempUnit: settings.tempUnit,
-                    highColor: const Color(0xFFF08A4B),
-                    lowColor: const Color(0xFF3B8FE8),
-                    labelColor: scheme.onSurface,
-                    lowLabelColor: scheme.onSurfaceVariant,
-                    height: 104,
+                  const SizedBox(height: 1),
+                  Text(
+                    '${day.date.month}/${day.date.day}',
+                    style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant, fontWeight: FontWeight.w500),
                   ),
                 ],
-              );
-            },
-          ),
-        ],
+              ),
+            ),
+            SizedBox(
+              width: 36,
+              child: Center(child: WeatherIllustration(kind: day.kind, size: 32, animate: false)),
+            ),
+            const SizedBox(width: 2),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    day.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: scheme.onSurface),
+                  ),
+                  const SizedBox(height: 3),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.water_drop,
+                        size: 10.5,
+                        color: prob >= 10 ? rainColor : scheme.onSurfaceVariant.withValues(alpha: 0.35),
+                      ),
+                      const SizedBox(width: 2),
+                      Text(
+                        '${prob.round()}%',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: prob >= 10 ? const Color(0xFF2F7AD6) : scheme.onSurfaceVariant.withValues(alpha: 0.6),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            SizedBox(
+              width: 98,
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 28,
+                    child: Text(
+                      Fmt.temp(day.tempMin ?? day.tempMax ?? 0, tempUnit),
+                      textAlign: TextAlign.right,
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: const Color(0xFF3B8FE8)),
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: _TempRangeBar(
+                      lowFraction: ((low - minV) / span).clamp(0.0, 1.0),
+                      highFraction: ((high - minV) / span).clamp(0.0, 1.0),
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  SizedBox(
+                    width: 30,
+                    child: Text(
+                      Fmt.temp(day.tempMax ?? day.tempMin ?? 0, tempUnit),
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: const Color(0xFFF08A4B)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 2),
+            Icon(Icons.chevron_right_rounded, size: 18, color: scheme.onSurfaceVariant.withValues(alpha: 0.5)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TempRangeBar extends StatelessWidget {
+  const _TempRangeBar({required this.lowFraction, required this.highFraction});
+
+  final double lowFraction;
+  final double highFraction;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return SizedBox(
+      height: 6,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final maxW = constraints.maxWidth;
+          final left = maxW * lowFraction;
+          final width = math.max(6.0, maxW * (highFraction - lowFraction));
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: scheme.onSurface.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+              Positioned(
+                left: left.clamp(0.0, math.max(0.0, maxW - width)),
+                top: 0,
+                bottom: 0,
+                width: math.min(width, maxW),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(colors: [Color(0xFF3B8FE8), Color(0xFFF08A4B)]),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

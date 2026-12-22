@@ -560,7 +560,7 @@ void main() {
       await state.init();
       expect(geo.lastProvider, IpGeoProvider.ipwhois);
       await state.refreshSelected(force: true);
-      expect(service.lastApi, WeatherApi.openMeteo);
+      expect(service.lastApi, WeatherApi.china);
       expect(service.lastTimezone, 'Asia/Shanghai', reason: '拉取天气时应把城市时区一并传给服务');
 
       // 关闭「优先使用系统定位」后，定位走所选的 IP 服务。
@@ -584,15 +584,15 @@ void main() {
       expect(await state.addCurrentLocation(), isNull);
       expect(state.lastLocateError, '未授予定位权限，无法获取当前位置');
 
-      // 切换天气接口后应立刻用新接口重新拉取已添加的城市。
+      // 默认使用中国天气；切换天气接口后应立刻用新接口重新拉取已添加的城市。
       service.calls = 0;
-      await state.updateSettings(state.settings.copyWith(weatherApi: WeatherApi.china));
+      await state.updateSettings(state.settings.copyWith(weatherApi: WeatherApi.openMeteo));
       await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(service.lastApi, WeatherApi.china);
+      expect(service.lastApi, WeatherApi.openMeteo);
       expect(service.calls, greaterThanOrEqualTo(1));
       expect(service.lastCityName, isNotNull);
       expect(service.lastTimezone, 'Asia/Shanghai');
-      expect(service.lastIsCurrentLocation, isTrue, reason: '当前定位城市应把 isLocated=true 传给中国天气');
+      expect(service.lastIsCurrentLocation, isTrue, reason: '当前定位城市应把 isLocated=true 传给天气服务');
       expect(state.weatherFor(state.selectedCity!), isNotNull);
     });
   });
@@ -874,12 +874,12 @@ void main() {
       for (final api in WeatherApi.values) {
         expect(WeatherApi.fromId(api.id), api);
       }
-      expect(WeatherApi.fromId(null), WeatherApi.openMeteo);
-      expect(WeatherApi.fromId('not-exists'), WeatherApi.openMeteo);
-      // 旧版数据源 id 迁移：中国天气网 → 中国天气（Breezy 实现），其余旧源回退默认 Open-Meteo。
+      expect(WeatherApi.fromId(null), WeatherApi.china);
+      expect(WeatherApi.fromId('not-exists'), WeatherApi.china);
+      // 旧版数据源 id 迁移：中国天气网 → 中国天气（Breezy 实现），已下线的旧源回退默认中国天气。
       expect(WeatherApi.fromId('weatherCn'), WeatherApi.china);
-      expect(WeatherApi.fromId('wttrIn'), WeatherApi.openMeteo);
-      expect(WeatherApi.fromId('metNorway'), WeatherApi.openMeteo);
+      expect(WeatherApi.fromId('wttrIn'), WeatherApi.china);
+      expect(WeatherApi.fromId('metNorway'), WeatherApi.china);
       expect(WeatherApi.values.map((a) => a.label).toList(), ['Open-Meteo', '中国天气']);
       expect(WeatherApi.values.every((a) => a.host.isNotEmpty && a.attribution.contains('数据来源')), isTrue);
       expect(WeatherApi.values.every((a) => a.hasAirQuality && a.hasMinutely && a.hasSunrise), isTrue);
@@ -909,7 +909,7 @@ void main() {
       expect(restored.geoProvider, IpGeoProvider.ipSb);
 
       final legacy = AppSettings.fromJson(const {'tempUnit': 'celsius'});
-      expect(legacy.weatherApi, WeatherApi.openMeteo);
+      expect(legacy.weatherApi, WeatherApi.china);
       expect(legacy.geoProvider, IpGeoProvider.ipwhois);
       expect(legacy.preciseLocation, isTrue, reason: '默认优先使用系统定位');
       expect(AppSettings.fromJson(s.copyWith(preciseLocation: false).toJson()).preciseLocation, isFalse);

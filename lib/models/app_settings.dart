@@ -53,7 +53,7 @@ class AppSettings {
     this.themeMode = AppThemeMode.system,
     this.hiddenSections = const <String>{},
     this.backgroundService = true,
-    this.weatherApi = WeatherApi.openMeteo,
+    this.weatherApi = WeatherApi.china,
     this.geoProvider = IpGeoProvider.ipwhois,
     this.preciseLocation = true,
   });

@@ -158,21 +158,8 @@ object WeatherUi {
         if (updated > 0) parts.add("${timeText(updated)} 更新")
         val text = parts.joinToString(" · ")
 
-        val source = p.optString("sourceLabel", "Open-Meteo")
-        val nativeRefresh = p.optString("api", "openMeteo") == "openMeteo"
-        val detail = buildString {
-            if (text.isNotEmpty()) append(text).append("\n")
-            val summary = p.optString("summary", "")
-            if (summary.isNotEmpty()) append(summary).append("\n")
-            if (nativeRefresh) {
-                append("数据来自 ").append(source).append(" · 常驻通知约每 30 分钟自动更新")
-            } else {
-                append("数据来自 ").append(source).append(" · 打开应用时更新（后台自动刷新仅支持 Open-Meteo）")
-            }
-        }
         b.setContentTitle(title)
             .setContentText(text)
-            .setStyle(Notification.BigTextStyle().bigText(detail))
         return b.build()
     }
 
@@ -238,7 +225,6 @@ object WeatherUi {
         }
         val updated = p.optLong("updatedAt", 0L)
         if (updated > 0) meta.add("${timeText(updated)} 更新")
-        if (meta.isEmpty()) meta.add("数据来自 " + p.optString("sourceLabel", "Open-Meteo"))
         views.setTextViewText(R.id.widget_meta, meta.joinToString(" · "))
         return views
     }

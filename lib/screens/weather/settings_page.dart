@@ -221,7 +221,7 @@ class SettingsPage extends StatelessWidget {
                       Text('晴时 SmartWeatherTime', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: scheme.onSurface)),
                       const SizedBox(height: 3),
                       Text(
-                        '版本 1.8.2 · 天气、日历、时钟三合一',
+                        '版本 1.8.3 · 天气、日历、时钟三合一',
                         style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
                       ),
                       const SizedBox(height: 2),
@@ -372,8 +372,6 @@ class _DataSourceSection extends StatelessWidget {
                 _ChoiceTile(
                   selected: settings.geoProvider == IpGeoProvider.values[i],
                   title: IpGeoProvider.values[i].label,
-                  subtitle: IpGeoProvider.values[i].description,
-                  footnote: IpGeoProvider.values[i].endpoint,
                   onTap: () {
                     final provider = IpGeoProvider.values[i];
                     if (app.settings.geoProvider == provider) return;
@@ -382,13 +380,6 @@ class _DataSourceSection extends StatelessWidget {
                 ),
               ],
             ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(6, 10, 6, 0),
-          child: Text(
-            'IP 定位只能到城市级：运营商的 IP 出口常登记在省会（例如山西临汾霍州的宽带 / 手机 IP 往往显示为太原），这不是故障——需要区县级精度时请开启上方「优先使用系统定位」并授予位置权限。IP 服务只请求选中的那一个，失败时直接提示、不会改用其他定位接口。城市搜索（地理编码）仍由 Open-Meteo 提供，支持「霍州」等中文县级市名（自动转拼音检索，名称由 BigDataCloud 免费逆地理编码中文化）。所有服务均为免费、无需自行申请 API Key 的公开接口（中国天气使用项目内置的公开 appKey），部分有频率限制。',
-            style: TextStyle(fontSize: 11.5, height: 1.5, color: scheme.onSurfaceVariant),
           ),
         ),
       ],

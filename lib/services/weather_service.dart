@@ -23,9 +23,11 @@ class WeatherException implements Exception {
 /// - Open-Meteo（默认）：api.open-meteo.com + air-quality-api.open-meteo.com
 /// - wttr.in：wttr.in/{lat},{lon}?format=j1（3 天，每 3 小时）
 /// - MET Norway：api.met.no/weatherapi/locationforecast/2.0/compact（逐小时约 65 小时，延伸至 10 天）
+/// - 中国天气网：toy1.weather.com.cn 城市代码搜索 + d1.weather.com.cn/weather_index（实况、5 天预报、AQI）
 ///
 /// 通过 [api] 在运行时切换数据源；返回统一的 [WeatherData] 模型。
-/// wttr.in 与 MET Norway 不提供空气质量与分钟级降水，对应字段为空，界面会优雅降级。
+/// wttr.in、MET Norway 与中国天气网不提供全部字段（空气质量、逐小时、分钟级降水、日出日落等），
+/// 缺失字段为空，界面会优雅降级。
 class WeatherService {
   WeatherService({
     http.Client? client,
@@ -40,13 +42,20 @@ class WeatherService {
   WeatherApi api;
 
   /// 部分接口（MET Norway、wttr.in）要求带可识别的 User-Agent。
-  static const String userAgent = 'SmartWeatherTime/1.2 (https://github.com/daniel-smith-9504/smartweathertime)';
+  static const String userAgent = 'SmartWeatherTime/1.5 (https://github.com/daniel-smith-9504/smartweathertime)';
 
   static const String _forecastHost = 'api.open-meteo.com';
   static const String _airHost = 'air-quality-api.open-meteo.com';
 
-  /// 拉取天气。`timezone` 为城市的 IANA 时区 ID（用于 wttr.in / MET Norway 计算当地偏移）。
-  Future<WeatherData> fetchWeather(double latitude, double longitude, {String? timezone}) async {
+  /// 拉取天气。`timezone` 为城市的 IANA 时区 ID（用于 wttr.in / MET Norway 计算当地偏移）；
+  /// `cityName` / `admin1` 为中国天气网按城市名解析官方城市代码时使用（可选）。
+  Future<WeatherData> fetchWeather(
+    double latitude,
+    double longitude, {
+    String? timezone,
+    String? cityName,
+    String? admin1,
+  }) async {
     switch (api) {
       case WeatherApi.openMeteo:
         return _fetchOpenMeteo(latitude, longitude);
@@ -54,6 +63,8 @@ class WeatherService {
         return _fetchWttrIn(latitude, longitude, timezone);
       case WeatherApi.metNorway:
         return _fetchMetNorway(latitude, longitude, timezone);
+      case WeatherApi.weatherCn:
+        return _fetchWeatherCn(latitude, longitude, timezone, cityName, admin1);
     }
   }
 
@@ -170,12 +181,10 @@ class WeatherService {
     return _parseForecast(forecast, air: air);
   }
 
-  Future<Map<String, dynamic>> _getJson(Uri uri, {Map<String, String>? headers}) async {
+  Future<String> _getText(Uri uri, {Map<String, String>? headers}) async {
     http.Response res;
     try {
-      res = await _client
-          .get(uri, headers: {'Accept': 'application/json', ...?headers})
-          .timeout(timeout);
+      res = await _client.get(uri, headers: headers).timeout(timeout);
     } on TimeoutException {
       throw WeatherException('请求超时，请检查网络后重试');
     } catch (_) {
@@ -187,8 +196,13 @@ class WeatherService {
     if (res.statusCode != 200) {
       throw WeatherException('天气服务暂时不可用（${res.statusCode}）');
     }
+    return utf8.decode(res.bodyBytes, allowMalformed: true);
+  }
+
+  Future<Map<String, dynamic>> _getJson(Uri uri, {Map<String, String>? headers}) async {
+    final body = await _getText(uri, headers: {'Accept': 'application/json', ...?headers});
     try {
-      final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+      final decoded = jsonDecode(body);
       if (decoded is Map<String, dynamic>) return decoded;
       throw const FormatException('not a map');
     } catch (_) {
@@ -747,6 +761,309 @@ class WeatherService {
   }
 
   // ===========================================================================
+  // 中国天气网（weather.com.cn，免 API Key）
+  // ===========================================================================
+  static const String _cnReferer = 'https://www.weather.com.cn/';
+
+  /// 城市名 → 中国天气网 9 位城市代码的缓存（key: 城市名|省份）。
+  final Map<String, String> _weatherCnCodeCache = {};
+
+  Uri weatherCnSearchUri(String query, {DateTime? now}) => Uri.https('toy1.weather.com.cn', '/search', {
+        'cityname': query,
+        // toy1 不带时间戳时会返回空数组，加 `_` 缓存击穿参数即可稳定拿到 JSONP 列表。
+        '_': (now ?? DateTime.now()).millisecondsSinceEpoch.toString(),
+      });
+
+  Uri weatherCnIndexUri(String code) => Uri.https('d1.weather.com.cn', '/weather_index/$code.html');
+
+  Future<WeatherData> _fetchWeatherCn(
+    double latitude,
+    double longitude,
+    String? timezone,
+    String? cityName,
+    String? admin1,
+  ) async {
+    final name = (cityName ?? '').trim();
+    if (name.isEmpty) {
+      throw WeatherException('中国天气网需要城市名称，请重新搜索并选择城市后再试');
+    }
+    final code = await _resolveWeatherCnCode(name, admin1);
+    final body = await _getText(
+      weatherCnIndexUri(code),
+      headers: {'User-Agent': userAgent, 'Referer': _cnReferer},
+    );
+    try {
+      return _parseWeatherCn(body, timezone: timezone);
+    } on WeatherException {
+      rethrow;
+    } catch (_) {
+      throw WeatherException('中国天气网返回的数据格式异常，请稍后重试');
+    }
+  }
+
+  Future<String> _resolveWeatherCnCode(String name, String? admin1) async {
+    final province = _stripCnAdmin(admin1 ?? '');
+    final stripped = _stripCnAdmin(name);
+    final cacheKey = '${stripped.isEmpty ? name : stripped}|$province';
+    final cached = _weatherCnCodeCache[cacheKey];
+    if (cached != null) return cached;
+
+    final queries = <String>[];
+    for (final q in [name, stripped]) {
+      final t = q.trim();
+      if (t.isNotEmpty && !queries.contains(t)) queries.add(t);
+    }
+    final headers = {'User-Agent': userAgent, 'Referer': _cnReferer};
+    for (final q in queries) {
+      final raw = await _getText(weatherCnSearchUri(q), headers: headers);
+      final code = _pickWeatherCnCode(raw, q, name, province);
+      if (code != null) {
+        _weatherCnCodeCache[cacheKey] = code;
+        return code;
+      }
+    }
+    throw WeatherException('中国天气网暂未收录「$name」的天气数据，请换一个城市或切换其他数据源');
+  }
+
+  /// 从 toy1 搜索结果（形如 `([{"ref":"101100711~shanxi~霍州~..."}])`）里挑出最匹配的 9 位城市代码。
+  static String? _pickWeatherCnCode(String raw, String query, String name, String province) {
+    var text = raw.trim();
+    if (text.startsWith('(') && text.endsWith(')')) {
+      text = text.substring(1, text.length - 1).trim();
+    }
+    if (text.isEmpty || text == 'null') return null;
+    dynamic decoded;
+    try {
+      decoded = jsonDecode(text);
+    } catch (_) {
+      return null;
+    }
+    if (decoded is! List) return null;
+    final q = query.toLowerCase();
+    String? best;
+    var bestScore = -1;
+    for (final item in decoded) {
+      if (item is! Map) continue;
+      final parts = (item['ref']?.toString() ?? '').split('~');
+      if (parts.length < 3) continue;
+      final code = parts[0].trim();
+      // 只接受 9 位城市 / 区县代码，忽略 12 位乡镇街道代码。
+      if (!RegExp(r'^\d{9}$').hasMatch(code)) continue;
+      final itemName = parts[2].trim();
+      final pinyin = parts.length > 3 ? parts[3].trim().toLowerCase() : '';
+      final itemProvince = parts.length > 9 ? parts[9].trim() : '';
+
+      var score = 0;
+      if (itemName == query || itemName == name) {
+        score += 10;
+      } else if (pinyin.isNotEmpty && pinyin == q) {
+        score += 9;
+      } else if (itemName.isNotEmpty && (itemName.contains(query) || query.contains(itemName))) {
+        score += 4;
+      } else {
+        continue;
+      }
+      if (province.isNotEmpty && itemProvince.isNotEmpty) {
+        if (itemProvince == province || province.contains(itemProvince) || itemProvince.contains(province)) {
+          score += 5;
+        } else {
+          score -= 2;
+        }
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        best = code;
+      }
+    }
+    return bestScore >= 9 ? best : null;
+  }
+
+  static String _stripCnAdmin(String s) {
+    var t = s.trim();
+    for (final suffix in const ['特别行政区', '维吾尔自治区', '壮族自治区', '回族自治区', '自治区', '省', '市']) {
+      if (t.length > suffix.length && t.endsWith(suffix)) {
+        t = t.substring(0, t.length - suffix.length);
+        break;
+      }
+    }
+    return t;
+  }
+
+  WeatherData _parseWeatherCn(String body, {String? timezone}) {
+    final sk = _extractJsVar(body, 'dataSK');
+    final fc = _extractJsVar(body, 'fc');
+    final zsWrap = _extractJsVar(body, 'dataZS');
+    final cityDz = _extractJsVar(body, 'cityDZ');
+    if (sk == null || sk.isEmpty) {
+      throw WeatherException('中国天气网返回的数据格式异常，请稍后重试');
+    }
+    final info = cityDz?['weatherinfo'] is Map ? Map<String, dynamic>.from(cityDz!['weatherinfo'] as Map) : const <String, dynamic>{};
+    final forecastRaw = fc?['f'];
+    final forecast = forecastRaw is List ? forecastRaw.whereType<Map>().toList() : const <Map>[];
+    if (forecast.isEmpty) {
+      throw WeatherException('中国天气网暂未返回该城市的预报数据，请稍后重试');
+    }
+
+    final offset = _offsetForTimezone(timezone) ?? 8 * 3600;
+    final nowRaw = DateTime.now().toUtc().add(Duration(seconds: offset));
+    final nowWall = DateTime(nowRaw.year, nowRaw.month, nowRaw.day, nowRaw.hour, nowRaw.minute);
+    final today = DateTime(nowWall.year, nowWall.month, nowWall.day);
+
+    final temp = _cnNum(sk['temp']) ?? _cnNum(info['temp']);
+    if (temp == null) {
+      throw WeatherException('中国天气网返回的数据格式异常，请稍后重试');
+    }
+    final weatherText = sk['weather']?.toString() ?? info['weather']?.toString() ?? '';
+    final iconCode = sk['weathercode']?.toString() ?? '';
+    final code = weatherText.trim().isNotEmpty
+        ? weatherCnTextToWmo(weatherText)
+        : weatherCnIconToWmo(iconCode.replaceFirst(RegExp('^[dnDN]'), ''));
+    final isDay = iconCode.toLowerCase().startsWith('n')
+        ? false
+        : (iconCode.toLowerCase().startsWith('d') ? true : (nowWall.hour >= 6 && nowWall.hour < 18));
+
+    final zs = zsWrap?['zs'] is Map ? Map<String, dynamic>.from(zsWrap!['zs'] as Map) : const <String, dynamic>{};
+    final uv = _uvFromCnHint(zs['uv_hint']?.toString()) ?? _uvFromCnHint(zs['uv_des_s']?.toString());
+    final aqi = _cnNum(sk['aqi']);
+    final pm25 = _cnNum(sk['aqi_pm25']);
+    final air = (aqi != null || pm25 != null) ? AirQuality(cnAqi: aqi, pm25: pm25) : null;
+
+    final current = CurrentWeather(
+      time: nowWall,
+      temp: temp,
+      apparentTemp: temp,
+      humidity: _cnNum(sk['SD']) ?? 0,
+      weatherCode: code,
+      isDay: isDay,
+      precip: _cnNum(sk['rain']),
+      pressure: _cnNum(sk['qy']),
+      windSpeed: _cnWindSpeed(sk['wse'], sk['WS']),
+      windDir: windCnToDegrees(sk['WD']?.toString()),
+      uvIndex: uv,
+      visibility: _cnVisibilityMeters(sk['njd']),
+    );
+
+    final daily = <DailyPoint>[];
+    for (var i = 0; i < forecast.length; i++) {
+      final f = Map<String, dynamic>.from(forecast[i]);
+      final date = _cnForecastDate(f['fi']?.toString(), today);
+      if (date == null) continue;
+      final icon = f['fa']?.toString() ?? f['fb']?.toString() ?? '';
+      daily.add(DailyPoint(
+        date: date,
+        weatherCode: weatherCnIconToWmo(icon),
+        tempMax: _cnNum(f['fc']),
+        tempMin: _cnNum(f['fd']),
+        uvMax: i == 0 ? uv : null,
+        windMax: _cnMaxWindKmh('${f['fg'] ?? ''} ${f['fh'] ?? ''}'),
+        windDirDominant: windCnToDegrees(f['fe']?.toString() ?? f['ff']?.toString()),
+      ));
+    }
+    if (daily.isEmpty) {
+      throw WeatherException('中国天气网返回的数据格式异常，请稍后重试');
+    }
+
+    return WeatherData(
+      fetchedAt: DateTime.now(),
+      timezone: timezone ?? 'Asia/Shanghai',
+      utcOffsetSeconds: offset,
+      current: current,
+      hourly: const [],
+      daily: daily,
+      minutely: const [],
+      air: air,
+    );
+  }
+
+  /// 从 `var name = {...};var ...` 形式的天气网 JS 变量里提取 JSON 对象。
+  static Map<String, dynamic>? _extractJsVar(String body, String name) {
+    final m = RegExp('var\\s+$name\\s*=\\s*').firstMatch(body);
+    if (m == null) return null;
+    final rest = body.substring(m.end);
+    final next = RegExp(r';\s*var\s+\w+\s*=').firstMatch(rest);
+    var chunk = (next == null ? rest : rest.substring(0, next.start)).trim();
+    if (chunk.endsWith(';')) chunk = chunk.substring(0, chunk.length - 1).trim();
+    if (!chunk.startsWith('{')) return null;
+    try {
+      final decoded = jsonDecode(chunk);
+      return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static double? _cnNum(dynamic v) {
+    if (v == null) return null;
+    if (v is num) return v.toDouble();
+    final m = RegExp(r'-?\d+(?:\.\d+)?').firstMatch(v.toString());
+    return m == null ? null : double.tryParse(m.group(0)!);
+  }
+
+  static double? _cnVisibilityMeters(dynamic v) {
+    if (v == null) return null;
+    final s = v.toString().toLowerCase().trim();
+    final n = _cnNum(s);
+    if (n == null) return null;
+    return s.contains('km') || s.contains('公里') ? n * 1000 : (s.contains('m') || s.contains('米') ? n : n * 1000);
+  }
+
+  static const List<double> _cnBeaufortKmh = [
+    0, 1, 6, 12, 20, 29, 39, 50, 62, 75, 89, 103, 118, 133, 149, 166, 184, 202,
+  ];
+
+  static double? _cnBeaufortToKmh(int level) {
+    final i = level.clamp(0, _cnBeaufortKmh.length - 1);
+    return _cnBeaufortKmh[i];
+  }
+
+  /// 当前风速：优先解析 wse（如 `4km/h`），缺失时用风力等级 WS（如 `3级`）换算。
+  static double? _cnWindSpeed(dynamic wse, dynamic ws) {
+    final speed = _cnNum(wse);
+    if (speed != null) return speed;
+    if (ws == null) return null;
+    final digits = RegExp(r'\d+').allMatches(ws.toString()).map((m) => int.tryParse(m.group(0)!) ?? 0).toList();
+    if (digits.isEmpty) return ws.toString().contains('微风') ? 6 : null;
+    return _cnBeaufortToKmh(digits.reduce((a, b) => a > b ? a : b));
+  }
+
+  /// 预报风力（如 `3-4级`）取最大等级换算成 km/h，用于 DailyPoint.windMax。
+  static double? _cnMaxWindKmh(String levels) {
+    if (levels.trim().isEmpty) return null;
+    final digits = RegExp(r'\d+').allMatches(levels).map((m) => int.tryParse(m.group(0)!) ?? 0).toList();
+    if (digits.isEmpty) return levels.contains('微风') ? 6 : null;
+    return _cnBeaufortToKmh(digits.reduce((a, b) => a > b ? a : b));
+  }
+
+  static double? _uvFromCnHint(String? hint) {
+    if (hint == null || hint.trim().isEmpty) return null;
+    final h = hint.trim();
+    if (h.contains('极强') || h.contains('最强')) return 10;
+    if (h.contains('很强')) return 8;
+    if (h.contains('强')) return 6;
+    if (h.contains('中等') || h.contains('中')) return 4;
+    if (h.contains('弱')) return 1;
+    return null;
+  }
+
+  static DateTime? _cnForecastDate(String? raw, DateTime today) {
+    if (raw == null) return null;
+    final m = RegExp(r'(\d{1,2})\s*[/\-月]\s*(\d{1,2})').firstMatch(raw);
+    if (m == null) return null;
+    final month = int.parse(m.group(1)!);
+    final day = int.parse(m.group(2)!);
+    if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+    var candidate = DateTime(today.year, month, day);
+    final delta = candidate.difference(today).inDays;
+    // 跨年处理：12 月底看到 1 月日期 → 明年；1 月初看到 12 月日期 → 去年。
+    if (delta < -180) {
+      candidate = DateTime(today.year + 1, month, day);
+    } else if (delta > 180) {
+      candidate = DateTime(today.year - 1, month, day);
+    }
+    return candidate;
+  }
+
+  // ===========================================================================
   // 通用工具
   // ===========================================================================
 
@@ -817,6 +1134,130 @@ class _MetPoint {
   final bool isDay;
   final double? precip;
   final double? precipProb;
+}
+
+/// 中国天气网天气现象文字 → WMO 天气码（本应用内部统一使用）。
+int weatherCnTextToWmo(String? text) {
+  final t = (text ?? '').trim();
+  if (t.isEmpty) return 2;
+  if (t.contains('雷')) {
+    return (t.contains('冰雹') || t.contains('雹')) ? 96 : 95;
+  }
+  if (t.contains('雨夹雪') || t.contains('雨雪')) return 66;
+  if (t.contains('冻雨')) return 67;
+  if (t.contains('暴雨') || t.contains('大暴雨') || t.contains('特大暴雨')) return 65;
+  if (t.contains('大雨')) return 65;
+  if (t.contains('中雨')) return 63;
+  if (t.contains('阵雨')) return 80;
+  if (t.contains('雨')) return 61;
+  if (t.contains('暴雪')) return 75;
+  if (t.contains('大雪')) return 75;
+  if (t.contains('中雪')) return 73;
+  if (t.contains('阵雪')) return 85;
+  if (t.contains('雪')) return 71;
+  if (t.contains('冰粒') || t.contains('霰')) return 77;
+  if (t.contains('雾') || t.contains('霾') || t.contains('沙尘') || t.contains('浮尘') || t.contains('扬沙')) return 45;
+  if (t.contains('阴')) return 3;
+  if (t.contains('晴间') || t.contains('晴转') || t.contains('少云')) return 1;
+  if (t.contains('多云')) return 2;
+  if (t.contains('晴')) return 0;
+  if (t.contains('毛毛雨')) return 53;
+  return 2;
+}
+
+/// 中国天气网天气现象图标代码（如 `00` 晴、`01` 多云、`07` 小雨）→ WMO 天气码。
+int weatherCnIconToWmo(String? icon) {
+  var code = (icon ?? '').trim();
+  if (code.length == 3 && (code.startsWith('d') || code.startsWith('n') || code.startsWith('D') || code.startsWith('N'))) {
+    code = code.substring(1);
+  }
+  final n = int.tryParse(code);
+  if (n == null) return 2;
+  switch (n) {
+    case 0:
+      return 0; // 晴
+    case 1:
+      return 2; // 多云
+    case 2:
+      return 3; // 阴
+    case 3:
+      return 80; // 阵雨
+    case 4:
+      return 95; // 雷阵雨
+    case 5:
+      return 96; // 雷阵雨伴有冰雹
+    case 6:
+      return 66; // 雨夹雪
+    case 7:
+      return 61; // 小雨
+    case 8:
+      return 63; // 中雨
+    case 9:
+    case 10:
+    case 11:
+    case 12:
+      return 65; // 大雨 / 暴雨 / 大暴雨 / 特大暴雨
+    case 13:
+      return 85; // 阵雪
+    case 14:
+      return 71; // 小雪
+    case 15:
+      return 73; // 中雪
+    case 16:
+    case 17:
+      return 75; // 大雪 / 暴雪
+    case 18:
+    case 32:
+      return 45; // 雾 / 浓雾
+    case 19:
+      return 67; // 冻雨
+    case 20:
+    case 29:
+    case 30:
+    case 31:
+      return 45; // 沙尘暴 / 浮尘 / 扬沙 / 强沙尘暴
+    case 21:
+    case 22:
+      return 63; // 小到中雨 / 中到大雨
+    case 23:
+    case 24:
+    case 25:
+      return 65; // 大到暴雨 / 暴雨到大暴雨 / 大暴雨到特大暴雨
+    case 26:
+      return 73; // 小到中雪
+    case 27:
+      return 75; // 中到大雪
+    case 28:
+      return 75; // 大到暴雪
+    case 49:
+    case 53:
+    case 54:
+    case 55:
+    case 56:
+      return 45; // 霾 / 不同等级霾
+    default:
+      return 2;
+  }
+}
+
+/// 中文风向（如 `南风`、`东北风转北风`）→ 角度（度，北=0，顺时针）。
+double? windCnToDegrees(String? text) {
+  if (text == null) return null;
+  final first = text.split('转').first.trim();
+  const dirs = <String, double>{
+    '北': 0,
+    '东北': 45,
+    '东': 90,
+    '东南': 135,
+    '南': 180,
+    '西南': 225,
+    '西': 270,
+    '西北': 315,
+  };
+  for (final key in const ['东北', '东南', '西南', '西北', '北', '东', '南', '西']) {
+    if (first.contains(key)) return dirs[key];
+  }
+  return null;
 }
 
 /// WorldWeatherOnline 天气码（wttr.in 使用）→ WMO 天气码（本应用内部统一使用）。

@@ -343,7 +343,8 @@ class AirQualityCard extends StatelessWidget {
       );
     }
 
-    final aqi = air.usAqi ?? air.europeanAqi ?? 0;
+    final isCnAqi = air.usAqi == null && air.cnAqi != null;
+    final aqi = air.usAqi ?? air.cnAqi ?? air.europeanAqi ?? 0;
     final level = WeatherUtils.aqiLevel(aqi);
     final levelColor = Color(level.$2);
 
@@ -416,7 +417,7 @@ class AirQualityCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 3),
-                    Text('AQI · 美国标准', style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
+                    Text(isCnAqi ? 'AQI · 中国标准' : 'AQI · 美国标准', style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
                   ],
                 ),
               ),

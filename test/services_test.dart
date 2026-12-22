@@ -742,6 +742,13 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 20));
       expect(service.lastApi, WeatherApi.metNorway);
       expect(service.calls, greaterThanOrEqualTo(1));
+
+      // 切到中国天气网时，需要把城市名与省份一并传给服务（用于解析官方 9 位城市代码）。
+      await state.updateSettings(state.settings.copyWith(weatherApi: WeatherApi.weatherCn));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(service.lastApi, WeatherApi.weatherCn);
+      expect(service.lastCityName, '霍州');
+      expect(service.lastAdmin1, '山西');
     });
   });
 
@@ -936,6 +943,235 @@ void main() {
     });
   });
 
+  group('中国天气网数据源（weather.com.cn）', () {
+    String cnFixture({DateTime? base}) {
+      final wall = base ?? DateTime.now().toUtc().add(const Duration(hours: 8));
+      final d0 = DateTime(wall.year, wall.month, wall.day);
+      String fi(int n) {
+        final d = d0.add(Duration(days: n));
+        return '${d.month}/${d.day}';
+      }
+
+      return 'var cityDZ ={"weatherinfo":{"city":"霍州","cityname":"huozhou","temp":"7","tempn":"-7","weather":"多云","weathercode":"d1","weathercoden":"n1"}};'
+          'var alarmDZ ={"w":[]};'
+          'var dataSK ={"nameen":"huozhou","cityname":"霍州","city":"101100711","temp":"1.3","tempf":"34.3","WD":"南风","wde":"S","WS":"1级","wse":"4km\\/h","SD":"54%","sd":"54%","qy":"959","njd":"5km","time":"12:05","rain":"0","rain24h":"0","aqi":"104","aqi_pm25":"104","weather":"晴","weathere":"Sunny","weathercode":"d00","date":"12月22日(星期二)"};'
+          'var dataZS ={"zs":{"date":"2026122211","uv_name":"紫外线强度指数","uv_hint":"中等","uv_des_s":"涂擦SPF大于15、PA+防晒护肤品。"},"cn":"霍州"};'
+          'var fc ={"f":['
+          '{"fa":"01","fb":"01","fc":"7","fd":"-7","fe":"东北风","ff":"北风","fg":"<3级","fh":"3-4级","fi":"${fi(0)}","fj":"今天"},'
+          '{"fa":"00","fb":"00","fc":"8","fd":"-5","fe":"北风","ff":"北风","fg":"<3级","fh":"<3级","fi":"${fi(1)}","fj":"明天"},'
+          '{"fa":"07","fb":"07","fc":"6","fd":"-8","fe":"西北风","ff":"北风","fg":"<3级","fh":"3-4级","fi":"${fi(2)}","fj":"后天"},'
+          '{"fa":"04","fb":"04","fc":"0","fd":"-14","fe":"北风","ff":"西北风","fg":"<3级","fh":"<3级","fi":"${fi(3)}","fj":"星期X"},'
+          '{"fa":"14","fb":"14","fc":"0","fd":"-13","fe":"北风","ff":"东北风","fg":"<3级","fh":"<3级","fi":"${fi(4)}","fj":"星期Y"}'
+          ']};';
+    }
+
+    test('城市代码搜索、请求头、实况 / 5 天预报 / 中国标准 AQI 解析', () async {
+      final requests = <http.Request>[];
+      final client = MockClient((req) async {
+        requests.add(req);
+        if (req.url.host == 'toy1.weather.com.cn') {
+          return http.Response.bytes(
+            utf8.encode(
+              '([{"ref":"101100711001~shanxi~白龙镇~bailongzhen~霍州~huozhou~0357~31400~shanxi~山西"},'
+              '{"ref":"101100711~shanxi~霍州~Huozhou~霍州~Huozhou~357~31400~HZ~山西"},'
+              '{"ref":"101010100~beijing~北京~Beijing~北京~Beijing~10~100000~BJ~北京"}])',
+            ),
+            200,
+          );
+        }
+        return http.Response.bytes(utf8.encode(cnFixture()), 200, headers: {'content-type': 'text/html'});
+      });
+      final service = WeatherService(client: client, api: WeatherApi.weatherCn);
+      final data = await service.fetchWeather(36.57556, 111.71861, timezone: 'Asia/Shanghai', cityName: '霍州', admin1: '山西省');
+
+      // 搜索请求：带缓存击穿参数、Referer 与可识别的 User-Agent
+      final search = requests.firstWhere((r) => r.url.host == 'toy1.weather.com.cn');
+      expect(search.url.path, '/search');
+      expect(search.url.queryParameters['cityname'], '霍州');
+      expect(search.url.queryParameters['_'], isNotEmpty);
+      expect(search.headers['Referer'], 'https://www.weather.com.cn/');
+      expect(search.headers['User-Agent'], WeatherService.userAgent);
+
+      // 省去 12 位乡镇代码，选中 9 位城市代码 101100711
+      final indexReq = requests.last;
+      expect(indexReq.url.host, 'd1.weather.com.cn');
+      expect(indexReq.url.path, '/weather_index/101100711.html');
+      expect(indexReq.headers['Referer'], 'https://www.weather.com.cn/');
+      expect(indexReq.headers['User-Agent'], WeatherService.userAgent);
+
+      expect(data.utcOffsetSeconds, 8 * 3600);
+      expect(data.timezone, 'Asia/Shanghai');
+      expect(data.hourly, isEmpty);
+      expect(data.minutely, isEmpty);
+
+      // 实况
+      final cur = data.current;
+      expect(cur.temp, 1.3);
+      expect(cur.apparentTemp, 1.3);
+      expect(cur.humidity, 54);
+      expect(cur.weatherCode, 0);
+      expect(cur.label, '晴');
+      expect(cur.isDay, isTrue);
+      expect(cur.precip, 0);
+      expect(cur.pressure, 959);
+      expect(cur.windSpeed, 4);
+      expect(cur.windDir, 180);
+      expect(cur.visibility, 5000);
+      expect(cur.uvIndex, 4, reason: '紫外线指数由生活指数「中等」换算而来');
+
+      // 中国标准 AQI 单独存放，不误标为美国标准
+      expect(data.air, isNotNull);
+      expect(data.air!.cnAqi, 104);
+      expect(data.air!.usAqi, isNull);
+      expect(data.air!.pm25, 104);
+      expect(data.air!.pm10, isNull);
+      expect(data.air!.isEmpty, isFalse);
+
+      // 5 天预报
+      expect(data.daily, hasLength(5));
+      final wall = DateTime.now().toUtc().add(const Duration(hours: 8));
+      final today = DateTime(wall.year, wall.month, wall.day);
+      final d0 = data.daily[0];
+      expect(d0.date, today);
+      expect(d0.weatherCode, 2);
+      expect(d0.tempMax, 7);
+      expect(d0.tempMin, -7);
+      expect(d0.windDirDominant, 45);
+      expect(d0.windMax, 20, reason: '3-4 级风取最大 4 级 → 约 20 km/h（蒲福风级下限）');
+      expect(d0.uvMax, 4);
+      expect(d0.sunrise, isNull);
+      expect(data.daily[1].date, today.add(const Duration(days: 1)));
+      expect(data.daily[1].weatherCode, 0);
+      expect(data.daily[1].tempMax, 8);
+      expect(data.daily[2].weatherCode, 61, reason: '图标 07 → 小雨');
+      expect(data.daily[3].weatherCode, 95, reason: '图标 04 → 雷阵雨');
+      expect(data.daily[4].weatherCode, 71, reason: '图标 14 → 小雪');
+    });
+
+    test('城市名带「市」后缀时也能匹配，并按省份消歧、缓存搜索结果', () async {
+      final searchQueries = <String>[];
+      final indexPaths = <String>[];
+      final client = MockClient((req) async {
+        if (req.url.host == 'toy1.weather.com.cn') {
+          searchQueries.add(req.url.queryParameters['cityname'] ?? '');
+          return http.Response.bytes(
+            utf8.encode(
+              '([{"ref":"101010300~beijing~朝阳~Chaoyang~北京~beijing~10~100020~CY~北京"},'
+              '{"ref":"101071201~liaoning~朝阳~Chaoyang~朝阳~chaoyang~421~122000~CY~辽宁"},'
+              '{"ref":"101071201001~liaoning~北票~beipiao~朝阳~chaoyang~421~122000~BP~辽宁"}])',
+            ),
+            200,
+          );
+        }
+        indexPaths.add(req.url.path);
+        return http.Response.bytes(utf8.encode(cnFixture()), 200);
+      });
+      final service = WeatherService(client: client, api: WeatherApi.weatherCn)..api = WeatherApi.weatherCn;
+
+      // 第一次：带「市」后缀也能匹配到「朝阳」，并按「辽宁省」选中辽宁朝阳（而非北京朝阳）
+      await service.fetchWeather(41.57, 120.45, timezone: 'Asia/Shanghai', cityName: '朝阳市', admin1: '辽宁省');
+      expect(searchQueries, ['朝阳市']);
+      expect(indexPaths.last, '/weather_index/101071201.html');
+
+      // 第二次：同省同城（即使写法不同，去掉后缀后相同）直接命中缓存，不再请求搜索接口
+      await service.fetchWeather(41.57, 120.45, timezone: 'Asia/Shanghai', cityName: '朝阳', admin1: '辽宁省');
+      expect(searchQueries, ['朝阳市'], reason: '城市代码应按「去后缀城市名|省份」缓存');
+      expect(indexPaths, ['/weather_index/101071201.html', '/weather_index/101071201.html']);
+    });
+
+    test('未收录城市、缺少城市名与接口异常时给出可读错误', () async {
+      var networkCalls = 0;
+      final empty = MockClient((req) async {
+        networkCalls++;
+        return http.Response('()', 200);
+      });
+      // 缺少城市名：不发起网络请求
+      expect(
+        () => WeatherService(client: empty, api: WeatherApi.weatherCn).fetchWeather(39.9, 116.4),
+        throwsA(isA<WeatherException>().having((e) => e.message, 'message', contains('需要城市名称'))),
+      );
+      expect(networkCalls, 0);
+
+      // 搜索无结果
+      expect(
+        () => WeatherService(client: empty, api: WeatherApi.weatherCn).fetchWeather(39.9, 116.4, cityName: '不存在的地名', admin1: '山西省'),
+        throwsA(isA<WeatherException>().having((e) => e.message, 'message', contains('暂未收录'))),
+      );
+
+      // 非 200 / 格式异常
+      final forbidden = MockClient((req) async {
+        if (req.url.host == 'toy1.weather.com.cn') {
+          return http.Response.bytes(utf8.encode('([{"ref":"101100711~shanxi~霍州~Huozhou~霍州~Huozhou~357~31400~HZ~山西"}])'), 200);
+        }
+        return http.Response('Forbidden', 403);
+      });
+      expect(
+        () => WeatherService(client: forbidden, api: WeatherApi.weatherCn).fetchWeather(36.5, 111.7, cityName: '霍州', admin1: '山西'),
+        throwsA(isA<WeatherException>().having((e) => e.message, 'message', contains('403'))),
+      );
+
+      final badBody = MockClient((req) async {
+        if (req.url.host == 'toy1.weather.com.cn') {
+          return http.Response.bytes(utf8.encode('([{"ref":"101100711~shanxi~霍州~Huozhou~霍州~Huozhou~357~31400~HZ~山西"}])'), 200);
+        }
+        return http.Response('var foo = 1;', 200);
+      });
+      expect(
+        () => WeatherService(client: badBody, api: WeatherApi.weatherCn).fetchWeather(36.5, 111.7, cityName: '霍州', admin1: '山西'),
+        throwsA(isA<WeatherException>().having((e) => e.message, 'message', contains('数据格式异常'))),
+      );
+    });
+
+    test('天气现象文字 / 图标代码 / 风向映射', () {
+      expect(weatherCnTextToWmo('晴'), 0);
+      expect(weatherCnTextToWmo('晴间多云'), 1);
+      expect(weatherCnTextToWmo('多云'), 2);
+      expect(weatherCnTextToWmo('阴'), 3);
+      expect(weatherCnTextToWmo('雾'), 45);
+      expect(weatherCnTextToWmo('霾'), 45);
+      expect(weatherCnTextToWmo('小雨'), 61);
+      expect(weatherCnTextToWmo('中雨'), 63);
+      expect(weatherCnTextToWmo('大雨'), 65);
+      expect(weatherCnTextToWmo('暴雨'), 65);
+      expect(weatherCnTextToWmo('阵雨'), 80);
+      expect(weatherCnTextToWmo('雷阵雨'), 95);
+      expect(weatherCnTextToWmo('雷阵雨伴有冰雹'), 96);
+      expect(weatherCnTextToWmo('雨夹雪'), 66);
+      expect(weatherCnTextToWmo('小雪'), 71);
+      expect(weatherCnTextToWmo('中雪'), 73);
+      expect(weatherCnTextToWmo('大雪'), 75);
+      expect(weatherCnTextToWmo(''), 2);
+      expect(weatherCnTextToWmo(null), 2);
+
+      expect(weatherCnIconToWmo('00'), 0);
+      expect(weatherCnIconToWmo('d00'), 0);
+      expect(weatherCnIconToWmo('n01'), 2);
+      expect(weatherCnIconToWmo('01'), 2);
+      expect(weatherCnIconToWmo('02'), 3);
+      expect(weatherCnIconToWmo('03'), 80);
+      expect(weatherCnIconToWmo('04'), 95);
+      expect(weatherCnIconToWmo('06'), 66);
+      expect(weatherCnIconToWmo('07'), 61);
+      expect(weatherCnIconToWmo('09'), 65);
+      expect(weatherCnIconToWmo('14'), 71);
+      expect(weatherCnIconToWmo('16'), 75);
+      expect(weatherCnIconToWmo('18'), 45);
+      expect(weatherCnIconToWmo('53'), 45);
+      expect(weatherCnIconToWmo('xx'), 2);
+      expect(weatherCnIconToWmo(null), 2);
+
+      expect(windCnToDegrees('北风'), 0);
+      expect(windCnToDegrees('东北风转北风'), 45);
+      expect(windCnToDegrees('东风'), 90);
+      expect(windCnToDegrees('南风'), 180);
+      expect(windCnToDegrees('西南风'), 225);
+      expect(windCnToDegrees('西风'), 270);
+      expect(windCnToDegrees('西北风'), 315);
+      expect(windCnToDegrees(null), isNull);
+      expect(windCnToDegrees('未知'), isNull);
+    });
+  });
+
   group('天气码映射与数据源枚举', () {
     test('WWO → WMO 常见天气码', () {
       expect(wwoToWmo(113), 0);
@@ -993,6 +1229,11 @@ void main() {
       expect(WeatherApi.openMeteo.hasAirQuality, isTrue);
       expect(WeatherApi.wttrIn.hasAirQuality, isFalse);
       expect(WeatherApi.metNorway.hasMinutely, isFalse);
+      expect(WeatherApi.weatherCn.hasAirQuality, isTrue);
+      expect(WeatherApi.weatherCn.hasMinutely, isFalse);
+      expect(WeatherApi.weatherCn.hasSunrise, isFalse);
+      expect(WeatherApi.weatherCn.supportsNativeBackgroundRefresh, isFalse);
+      expect(WeatherApi.weatherCn.description.contains('中国气象局'), isTrue);
 
       for (final p in IpGeoProvider.values) {
         expect(IpGeoProvider.fromId(p.id), p);

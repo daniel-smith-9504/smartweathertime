@@ -32,6 +32,16 @@ enum WeatherApi {
     hasAirQuality: false,
     hasMinutely: false,
     hasSunrise: false,
+  ),
+  weatherCn(
+    label: '中国天气网',
+    tagline: '国内官方 · 免 Key',
+    host: 'd1.weather.com.cn',
+    description: '中国气象局公共气象服务中心官方数据（免 API Key）：实况温度、天气、风向风速、湿度、气压、能见度、中国标准 AQI 与 5 天预报，覆盖国内省 / 市 / 县（含县级市，如霍州）；暂不含逐小时与分钟级降水。',
+    attribution: '数据来源：中国天气网（weather.com.cn）· 天气信息仅供参考',
+    hasAirQuality: true,
+    hasMinutely: false,
+    hasSunrise: false,
   );
 
   const WeatherApi({

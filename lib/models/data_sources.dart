@@ -65,7 +65,8 @@ enum WeatherApi {
     for (final v in WeatherApi.values) {
       if (v.name == id) return v;
     }
-    return WeatherApi.openMeteo;
+    // 未设置或未知值时默认使用中国天气（国内首选）。
+    return WeatherApi.china;
   }
 }
 

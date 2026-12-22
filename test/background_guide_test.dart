@@ -173,8 +173,8 @@ void main() {
     final weather2 = calls.lastWhere((c) => c.method == 'setWeather');
     final payload2 = jsonDecode((weather2.arguments as Map)['weather'] as String) as Map<String, dynamic>;
     expect(payload2['tempUnit'], 'fahrenheit');
-    expect(payload2['api'], 'openMeteo');
-    expect(payload2['sourceLabel'], 'Open-Meteo');
+    expect(payload2['api'], 'china');
+    expect(payload2['sourceLabel'], '中国天气');
   });
 
   test('AppState 恢复前台时合并原生响铃界面的停止与稍后提醒', () async {
@@ -392,21 +392,10 @@ void main() {
     expect(find.textContaining('接口地址：weatherapi.market.xiaomi.com'), findsNothing);
     expect(find.textContaining('切换后立即用新接口'), findsNothing);
 
-    // 切换到中国天气（参考 Breezy Weather 的小米天气接口）：设置持久化并同步给原生层
-    await tester.scrollUntilVisible(find.text('中国天气'), 200, scrollable: scrollable);
-    await tester.pump();
-    await tester.tap(find.text('中国天气'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
+    // 默认天气接口为中国天气
     expect(state.settings.weatherApi, WeatherApi.china);
-    expect(state.settings.toJson()['weatherApi'], 'china');
-    final cnWeather = calls.lastWhere((c) => c.method == 'setWeather');
-    final cnPayload = jsonDecode((cnWeather.arguments as Map)['weather'] as String) as Map<String, dynamic>;
-    expect(cnPayload['api'], 'china');
-    expect(cnPayload['sourceLabel'], '中国天气');
 
-    // 切换回 Open-Meteo：设置持久化，并把新的 api / sourceLabel 同步给原生层
-    calls.clear();
+    // 切换到 Open-Meteo：设置持久化，并把新的 api / sourceLabel 同步给原生层
     await tester.scrollUntilVisible(find.text('Open-Meteo'), 200, scrollable: scrollable);
     await tester.pump();
     await tester.tap(find.text('Open-Meteo'));
@@ -418,6 +407,20 @@ void main() {
     final payload = jsonDecode((weather.arguments as Map)['weather'] as String) as Map<String, dynamic>;
     expect(payload['api'], 'openMeteo');
     expect(payload['sourceLabel'], 'Open-Meteo');
+
+    // 切换回中国天气（参考 Breezy Weather 的小米天气接口）：设置持久化并同步给原生层
+    calls.clear();
+    await tester.scrollUntilVisible(find.text('中国天气'), 200, scrollable: scrollable);
+    await tester.pump();
+    await tester.tap(find.text('中国天气'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(state.settings.weatherApi, WeatherApi.china);
+    expect(state.settings.toJson()['weatherApi'], 'china');
+    final cnWeather = calls.lastWhere((c) => c.method == 'setWeather');
+    final cnPayload = jsonDecode((cnWeather.arguments as Map)['weather'] as String) as Map<String, dynamic>;
+    expect(cnPayload['api'], 'china');
+    expect(cnPayload['sourceLabel'], '中国天气');
 
     // 定位方式：默认优先系统定位；开关可切回 IP 粗略定位
     await tester.scrollUntilVisible(find.text('优先使用系统定位（更准确）'), 250, scrollable: scrollable);
@@ -451,6 +454,12 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     expect(state.settings.geoProvider, IpGeoProvider.ipSb);
     expect(state.settings.toJson()['geoProvider'], 'ipSb');
+    // IP 选项同样不显示说明小字、接口地址与底部大段提示
+    expect(find.textContaining('默认 · 返回中文城市名'), findsNothing);
+    expect(find.textContaining('英文城市名'), findsNothing);
+    expect(find.textContaining('https://ipwho.is'), findsNothing);
+    expect(find.textContaining('https://api.ip.sb'), findsNothing);
+    expect(find.textContaining('IP 定位只能到城市级'), findsNothing);
 
     // 再次点击已选项不会重复写设置
     await tester.tap(find.text('ip.sb'));
@@ -460,10 +469,10 @@ void main() {
     // 数据与隐私一节动态反映当前数据源
     await tester.scrollUntilVisible(find.text('数据与隐私'), 300, scrollable: scrollable);
     await tester.pump();
-    expect(find.textContaining('当前使用 Open-Meteo'), findsOneWidget);
+    expect(find.textContaining('当前使用 中国天气'), findsOneWidget);
     expect(find.textContaining('ip.sb 通过 IP 粗略定位'), findsOneWidget);
-    await tester.scrollUntilVisible(find.textContaining('版本 1.8.2'), 300, scrollable: scrollable);
-    expect(find.textContaining('版本 1.8.2'), findsOneWidget);
+    await tester.scrollUntilVisible(find.textContaining('版本 1.8.3'), 300, scrollable: scrollable);
+    expect(find.textContaining('版本 1.8.3'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

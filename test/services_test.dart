@@ -656,7 +656,9 @@ void main() {
       final cur = data.current;
       expect(cur.time, DateTime(2026, 12, 22, 12, 54));
       expect(cur.temp, 2);
-      expect(cur.apparentTemp, 2);
+      // 实况 feelsLike 与气温完全相同时视为数据源未提供有效体感值，改用气温/湿度/风速估算。
+      expect(cur.apparentTemp, isNot(cur.temp));
+      expect(cur.apparentTemp, closeTo(1.75, 0.05));
       expect(cur.humidity, 54);
       expect(cur.pressure, 959);
       expect(cur.windSpeed, 3.0);
@@ -678,6 +680,12 @@ void main() {
       expect(data.daily[0].sunrise, DateTime(2026, 12, 22, 7, 42));
       expect(data.daily[0].sunset, DateTime(2026, 12, 22, 17, 21));
       expect(data.daily[0].daylightSeconds, 34740);
+      // 中国天气源无逐日/逐小时体感字段：应自动估算，不再与实测气温完全相同。
+      expect(data.daily[0].apparentMax, isNotNull);
+      expect(data.daily[0].apparentMin, isNotNull);
+      expect(data.daily[0].apparentMax, isNot(data.daily[0].tempMax));
+      expect(data.hourly.where((h) => h.apparentTemp != null).length, data.hourly.length);
+      expect(data.hourly.any((h) => h.temp != null && h.apparentTemp != h.temp), isTrue);
       expect(data.daily[0].windMax, 12.0);
       expect(data.daily[0].windDirDominant, 54.0);
       expect(data.daily[1].date, DateTime(2026, 12, 23));

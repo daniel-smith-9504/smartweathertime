@@ -76,18 +76,19 @@ class AstroInfo {
     required this.phaseName,
   });
 
-  final DateTime sunrise;
-  final DateTime sunset;
-  final DateTime moonrise;
-  final DateTime moonset;
-  final Duration daylight;
+  final DateTime? sunrise;
+  final DateTime? sunset;
+  final DateTime? moonrise;
+  final DateTime? moonset;
+  final Duration? daylight;
   final double phaseFraction;
   final String phaseName;
 
   String get daylightText {
-    final h = daylight.inMinutes / 60.0;
-    final hours = daylight.inHours;
-    final mins = daylight.inMinutes % 60;
+    final d = daylight;
+    if (d == null) return '无可用数据';
+    final hours = d.inHours;
+    final mins = d.inMinutes % 60;
     if (mins == 0) return '$hours 小时';
     return '$hours 小时 $mins 分';
   }
@@ -110,35 +111,49 @@ AstroInfo astroInfoFor(WeatherData data, DailyPoint? daily) {
   // 有些数据源的日出日落可能是 UTC，转换为本地时间。
   if (sr != null && sr.isUtc) sr = sr.toLocal();
   if (ss != null && ss.isUtc) ss = ss.toLocal();
-  final sunriseRaw = sr ?? DateTime(baseDay.year, baseDay.month, baseDay.day, 6, 30);
-  var sunsetRaw = ss ?? DateTime(baseDay.year, baseDay.month, baseDay.day, 18, 0);
-  final sunrise = _wrapDay(baseDay, sunriseRaw);
-  var sunset = _wrapDay(baseDay, sunsetRaw);
-  if (!sunset.isAfter(sunrise)) {
-    sunset = sunset.add(const Duration(days: 1));
-  }
-  var daylight = sunset.difference(sunrise);
-  if (daylight.inMinutes < 0 || daylight.inMinutes > 24 * 60) daylight = const Duration(hours: 10);
-  if (daily?.daylightSeconds != null && daily!.daylightSeconds! > 0) {
-    daylight = Duration(seconds: daily.daylightSeconds!.round());
+  DateTime? sunrise;
+  DateTime? sunset;
+  Duration? daylight;
+  if (sr != null && ss != null) {
+    sunrise = _wrapDay(baseDay, sr);
+    sunset = _wrapDay(baseDay, ss);
+    if (!sunset.isAfter(sunrise)) {
+      sunset = sunset.add(const Duration(days: 1));
+    }
+    daylight = sunset.difference(sunrise);
+    if (daylight.inMinutes < 0 || daylight.inMinutes > 24 * 60) daylight = const Duration(hours: 10);
+    if (daily?.daylightSeconds != null && daily!.daylightSeconds! > 0) {
+      daylight = Duration(seconds: daily.daylightSeconds!.round());
+    }
+  } else {
+    // 数据源缺少日出/日落时不做任何默认值兜底：保持 null，界面显示「无可用数据」。
+    if (daily?.daylightSeconds != null && daily!.daylightSeconds! > 0) {
+      daylight = Duration(seconds: daily.daylightSeconds!.round());
+    }
   }
 
   final phase = WeatherUtils.moonPhase(baseDay.add(const Duration(hours: 12)));
   final fraction = phase.$1;
   final phaseName = phase.$3;
-  // 近似：新月与太阳同升同落，之后每天推迟约 50 分钟（月相比例 × 24h）。
-  final riseTotalMin = sunrise.hour * 60 + sunrise.minute + (fraction * 24 * 60).round();
-  final setTotalMin = sunset.hour * 60 + sunset.minute + (fraction * 24 * 60).round();
-  DateTime fromMinutes(int m) {
-    final mm = ((m % (24 * 60)) + (24 * 60)) % (24 * 60);
-    return DateTime(baseDay.year, baseDay.month, baseDay.day, mm ~/ 60, mm % 60);
+  DateTime? moonrise;
+  DateTime? moonset;
+  if (sunrise != null && sunset != null) {
+    // 近似：新月与太阳同升同落，之后每天推迟约 50 分钟（月相比例 × 24h）。
+    final riseTotalMin = sunrise.hour * 60 + sunrise.minute + (fraction * 24 * 60).round();
+    final setTotalMin = sunset.hour * 60 + sunset.minute + (fraction * 24 * 60).round();
+    DateTime fromMinutes(int m) {
+      final mm = ((m % (24 * 60)) + (24 * 60)) % (24 * 60);
+      return DateTime(baseDay.year, baseDay.month, baseDay.day, mm ~/ 60, mm % 60);
+    }
+    moonrise = fromMinutes(riseTotalMin);
+    moonset = fromMinutes(setTotalMin);
   }
 
   return AstroInfo(
     sunrise: sunrise,
     sunset: sunset,
-    moonrise: fromMinutes(riseTotalMin),
-    moonset: fromMinutes(setTotalMin),
+    moonrise: moonrise,
+    moonset: moonset,
     daylight: daylight,
     phaseFraction: fraction,
     phaseName: phaseName,
@@ -155,20 +170,40 @@ double? dewPointApprox(double? tempC, double? humidity) {
   return b * gamma / (a - gamma);
 }
 
-/// 根据当前温度/湿度估算体感温度（用于缺少 apparentTemp 的场景，近似）。
+/// 根据气温、相对湿度与风速估算体感温度（°C）。
+/// - 低温有风：采用加拿大 / 美国通用的风寒指数（Wind Chill，风速按 km/h）；
+/// - 高温：采用 Rothfusz 热指数（Heat Index）；
+/// - 温和区间：采用澳大利亚气象局 Apparent Temperature 公式。
+/// 当数据源没有提供逐小时 / 逐日体感温度时，用它来做插补，并在界面注明为估算值。
+double apparentTemperature({required double tempC, double? humidity, double? windKmh}) {
+  final rh = (humidity ?? 50).clamp(0, 100).toDouble();
+  final v = (windKmh ?? 0).abs();
+  if (tempC <= 10 && v >= 1.0) {
+    final vv = math.pow(v, 0.16).toDouble();
+    final wc = 13.12 + 0.6215 * tempC - 11.37 * vv + 0.3965 * tempC * vv;
+    return wc < tempC ? wc : tempC;
+  }
+  if (tempC >= 27) {
+    final t = tempC * 9 / 5 + 32;
+    final hiF = -42.379 +
+        2.04901523 * t +
+        10.14333127 * rh -
+        0.22475541 * t * rh -
+        0.00683783 * t * t -
+        0.05481717 * rh * rh +
+        0.00122874 * t * t * rh +
+        0.00085282 * t * rh * rh -
+        0.00000199 * t * t * rh * rh;
+    final hiC = (hiF - 32) * 5 / 9;
+    return hiC > tempC ? hiC : tempC;
+  }
+  final e = (rh / 100) * 6.105 * math.exp(17.27 * tempC / (237.7 + tempC));
+  final ws = v / 3.6;
+  return tempC + 0.33 * e - 0.70 * ws - 4.0;
+}
+
+/// 兼容旧调用：返回估算体感温度（缺气温时返回 null）。
 double? apparentTempApprox(double? tempC, double? humidity, double? windKmh) {
   if (tempC == null) return null;
-  final rh = humidity ?? 50;
-  final wind = (windKmh ?? 0) / 3.6;
-  if (tempC >= 26) {
-    // 简化热指数
-    final t = tempC;
-    final h = rh;
-    return 0.5 * (t + 61.0 + ((t - 68.0) * 1.2) + (h * 0.094));
-  }
-  if (tempC <= 10 && wind > 1.3) {
-    // 风寒近似
-    return 13.12 + 0.6215 * tempC - 11.37 * math.pow(wind, 0.16) + 0.3965 * tempC * math.pow(wind, 0.16);
-  }
-  return tempC;
+  return apparentTemperature(tempC: tempC, humidity: humidity, windKmh: windKmh);
 }

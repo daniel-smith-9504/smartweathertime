@@ -131,12 +131,6 @@ class GeoService {
           return await _locateIpWho();
         case IpGeoProvider.ipSb:
           return await _locateIpSb();
-        case IpGeoProvider.geojs:
-          return await _locateGeoJs();
-        case IpGeoProvider.ipinfo:
-          return await _locateIpInfo();
-        case IpGeoProvider.ipapiis:
-          return await _locateIpApiIs();
       }
     } catch (_) {
       return null;
@@ -167,57 +161,6 @@ class GeoService {
       country: json['country'],
       latitude: json['latitude'],
       longitude: json['longitude'],
-      timezone: json['timezone'],
-    );
-  }
-
-  /// GeoJS：字段为字符串；部分 IP 没有 city，用 region 兜底。
-  Future<City?> _locateGeoJs() async {
-    final json = await _getJson(Uri.parse('https://get.geojs.io/v1/ip/geo.json'));
-    final city = (json['city']?.toString() ?? '').trim();
-    final region = (json['region']?.toString() ?? '').trim();
-    return _buildCity(
-      city: city.isNotEmpty ? city : region,
-      region: region,
-      country: json['country'],
-      latitude: json['latitude'],
-      longitude: json['longitude'],
-      timezone: json['timezone'],
-    );
-  }
-
-  /// ipinfo.io：坐标在 `loc` 字段（"lat,lon"），国家为两位代码。
-  Future<City?> _locateIpInfo() async {
-    final json = await _getJson(Uri.parse('https://ipinfo.io/json'));
-    double? lat;
-    double? lon;
-    final loc = json['loc']?.toString();
-    if (loc != null) {
-      final parts = loc.split(',');
-      if (parts.length == 2) {
-        lat = double.tryParse(parts[0].trim());
-        lon = double.tryParse(parts[1].trim());
-      }
-    }
-    return _buildCity(
-      city: json['city'],
-      region: json['region'],
-      country: json['country'],
-      latitude: lat,
-      longitude: lon,
-      timezone: json['timezone'],
-    );
-  }
-
-  /// ipapi.is：lat / lon 为数字字段。
-  Future<City?> _locateIpApiIs() async {
-    final json = await _getJson(Uri.parse('https://api.ipapi.is/'));
-    return _buildCity(
-      city: json['city'],
-      region: json['region'],
-      country: json['country'],
-      latitude: json['lat'] ?? json['latitude'],
-      longitude: json['lon'] ?? json['longitude'],
       timezone: json['timezone'],
     );
   }

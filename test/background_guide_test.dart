@@ -382,36 +382,37 @@ void main() {
     await tester.pump();
     expect(find.text('天气数据源'), findsOneWidget);
     expect(find.text('Open-Meteo'), findsOneWidget);
-    expect(find.text('wttr.in'), findsOneWidget);
-    expect(find.text('MET Norway'), findsOneWidget);
-    expect(find.text('中国天气网'), findsOneWidget);
+    expect(find.text('中国天气'), findsOneWidget);
+    expect(find.text('wttr.in'), findsNothing);
+    expect(find.text('MET Norway'), findsNothing);
+    expect(find.text('中国天气网'), findsNothing);
 
-    // 切换到中国天气网（国内官方免 Key 数据源）：设置持久化并同步给原生层
-    await tester.scrollUntilVisible(find.text('中国天气网'), 200, scrollable: scrollable);
+    // 切换到中国天气（参考 Breezy Weather 的小米天气接口）：设置持久化并同步给原生层
+    await tester.scrollUntilVisible(find.text('中国天气'), 200, scrollable: scrollable);
     await tester.pump();
-    await tester.tap(find.text('中国天气网'));
+    await tester.tap(find.text('中国天气'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
-    expect(state.settings.weatherApi, WeatherApi.weatherCn);
-    expect(state.settings.toJson()['weatherApi'], 'weatherCn');
+    expect(state.settings.weatherApi, WeatherApi.china);
+    expect(state.settings.toJson()['weatherApi'], 'china');
     final cnWeather = calls.lastWhere((c) => c.method == 'setWeather');
     final cnPayload = jsonDecode((cnWeather.arguments as Map)['weather'] as String) as Map<String, dynamic>;
-    expect(cnPayload['api'], 'weatherCn');
-    expect(cnPayload['sourceLabel'], '中国天气网');
+    expect(cnPayload['api'], 'china');
+    expect(cnPayload['sourceLabel'], '中国天气');
 
-    // 切换到 wttr.in：设置持久化，并把新的 api / sourceLabel 同步给原生层
+    // 切换回 Open-Meteo：设置持久化，并把新的 api / sourceLabel 同步给原生层
     calls.clear();
-    await tester.scrollUntilVisible(find.text('wttr.in'), 200, scrollable: scrollable);
+    await tester.scrollUntilVisible(find.text('Open-Meteo'), 200, scrollable: scrollable);
     await tester.pump();
-    await tester.tap(find.text('wttr.in'));
+    await tester.tap(find.text('Open-Meteo'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
-    expect(state.settings.weatherApi, WeatherApi.wttrIn);
-    expect(state.settings.toJson()['weatherApi'], 'wttrIn');
+    expect(state.settings.weatherApi, WeatherApi.openMeteo);
+    expect(state.settings.toJson()['weatherApi'], 'openMeteo');
     final weather = calls.lastWhere((c) => c.method == 'setWeather');
     final payload = jsonDecode((weather.arguments as Map)['weather'] as String) as Map<String, dynamic>;
-    expect(payload['api'], 'wttrIn');
-    expect(payload['sourceLabel'], 'wttr.in');
+    expect(payload['api'], 'openMeteo');
+    expect(payload['sourceLabel'], 'Open-Meteo');
 
     // 定位方式：默认优先系统定位；开关可切回 IP 粗略定位
     await tester.scrollUntilVisible(find.text('优先使用系统定位（更准确）'), 250, scrollable: scrollable);
@@ -428,27 +429,36 @@ void main() {
     await tester.pump();
     expect(state.settings.preciseLocation, isTrue);
 
-    // 切换 IP 定位服务为 GeoJS
-    await tester.scrollUntilVisible(find.text('GeoJS'), 200, scrollable: scrollable);
+    // 定位服务只保留 ipwho.is / ip.sb 两个 IP 选项（外加系统定位）
+    await tester.scrollUntilVisible(find.text('IP 定位服务'), 200, scrollable: scrollable);
     await tester.pump();
-    await tester.tap(find.text('GeoJS'));
+    expect(find.text('ipwho.is'), findsOneWidget);
+    expect(find.text('ip.sb'), findsOneWidget);
+    expect(find.text('GeoJS'), findsNothing);
+    expect(find.text('ipinfo.io'), findsNothing);
+    expect(find.text('ipapi.is'), findsNothing);
+
+    // 切换 IP 定位服务为 ip.sb
+    await tester.scrollUntilVisible(find.text('ip.sb'), 200, scrollable: scrollable);
+    await tester.pump();
+    await tester.tap(find.text('ip.sb'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
-    expect(state.settings.geoProvider, IpGeoProvider.geojs);
-    expect(state.settings.toJson()['geoProvider'], 'geojs');
+    expect(state.settings.geoProvider, IpGeoProvider.ipSb);
+    expect(state.settings.toJson()['geoProvider'], 'ipSb');
 
     // 再次点击已选项不会重复写设置
-    await tester.tap(find.text('GeoJS'));
+    await tester.tap(find.text('ip.sb'));
     await tester.pump();
-    expect(state.settings.geoProvider, IpGeoProvider.geojs);
+    expect(state.settings.geoProvider, IpGeoProvider.ipSb);
 
     // 数据与隐私一节动态反映当前数据源
     await tester.scrollUntilVisible(find.text('数据与隐私'), 300, scrollable: scrollable);
     await tester.pump();
-    expect(find.textContaining('当前使用 wttr.in'), findsOneWidget);
-    expect(find.textContaining('GeoJS 通过 IP 粗略定位'), findsOneWidget);
-    await tester.scrollUntilVisible(find.textContaining('版本 1.5.0'), 300, scrollable: scrollable);
-    expect(find.textContaining('版本 1.5.0'), findsOneWidget);
+    expect(find.textContaining('当前使用 Open-Meteo'), findsOneWidget);
+    expect(find.textContaining('ip.sb 通过 IP 粗略定位'), findsOneWidget);
+    await tester.scrollUntilVisible(find.textContaining('版本 1.6.0'), 300, scrollable: scrollable);
+    expect(find.textContaining('版本 1.6.0'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

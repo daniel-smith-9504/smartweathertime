@@ -4,13 +4,11 @@
 
 在 Android 上（v1.1.0 新增），晴时进一步接入了系统级后台能力：**锁屏 / 后台也能响的系统闹钟**、参考 Breezy Weather 的**天气常驻通知**与 **4×2 桌面小组件**，并内置一套类似 [Don't kill my app!](https://dontkillmyapp.com) 的**后台运行保护引导页**，帮助用户在小米、华为、OPPO、vivo、三星等厂商系统里给应用放行。
 
-**v1.2.0：数据源可自选。** 天气接口可在 **Open-Meteo / wttr.in / MET Norway** 免费、无需 API Key 的公开接口之间切换；IP 定位服务可在 **ipwho.is / ip.sb / GeoJS / ipinfo.io / ipapi.is** 五款服务之间切换，全部在应用内「设置 → 天气数据源」完成。
+**v1.6.0：中国天气按 Breezy Weather 实现。** 「中国天气」参考开源项目 [Breezy Weather](https://github.com/breezy-weather/breezy-weather) 的 China 数据源（小米天气接口 `weatherapi.market.xiaomi.com/wtr-v3/`，数据来自北京天气 / 彩云天气 / 中国环境监测总站）：按经纬度解析 `weathercn` 城市代码（搜索兜底并缓存），提供实况、逐小时、15 天预报、2 小时分钟级降水、中国标准 AQI 与日出日落，内置公开 appKey 无需自行申请。天气源精简为 **Open-Meteo / 中国天气** 两个，定位精简为 **系统定位 + ipwho.is / ip.sb**；旧版选择的 wttr.in、MET Norway、GeoJS、ipinfo.io、ipapi.is 自动回退默认值，旧「中国天气网」自动迁移为「中国天气」。
 
 **v1.3.0：定位更准、中文城市更好搜。** 「使用我的位置」默认优先调用系统 GPS / 网络定位（精确到区县），再用 BigDataCloud 逆地理编码转成中文地名（如山西 → 临汾 → 霍州）；中文搜索无结果时自动转拼音重试（搜「霍州」也能命中），仍可一键切回 IP 定位。
 
 **v1.4.0：到点直接全屏弹出。** 闹钟、计时器、日程提醒统一交给系统 `AlarmManager` 调度：即使应用在后台或已划掉，到点也会**直接弹出全屏界面并响铃**，不再只是发一条通知等用户点开；新增「到点提醒」（准时 / 提前 5 / 15 / 30 分钟 / 提前 1 小时 / 不提醒）与「后台弹出界面（显示在其他应用上层）」放行引导。
-
-**v1.5.0：接入中国本土天气源。** 新增 **中国天气网（weather.com.cn）** 数据源——中国气象局公共气象服务中心官方数据，免 API Key，按城市名自动解析官方 9 位城市代码（含县级市，如霍州），提供实况、5 天预报、中国标准 AQI 与紫外线指数；在「设置 → 天气数据源」即可切换。
 
 应用基于 **Flutter 3.50（Dart 3.14）** 开发，一套代码同时面向 Android、iOS、Web 与桌面端（原生后台能力仅 Android 生效，其他平台自动降级为纯 Flutter 实现）。
 
@@ -30,8 +28,9 @@
 - **详细指标与生活建议**：体感、气压、能见度、露点、阵风、云量、降水、紫外线等 8 项指标；穿衣、雨伞、运动、晾晒、防晒、空气 6 类生活建议。
 - **多城市管理**：搜索防抖 + 热门城市快捷添加；支持定位当前城市、删除、长按拖拽排序。
 - **可定制设置**：主题（跟随系统 / 浅色 / 深色）、温度（°C / °F）、风速（km/h、m/s、mph）、气压（hPa、mmHg、inHg）、时间格式（24 / 12 小时）、主页 7 个卡片的显示开关。
-- **可自选数据源（v1.2.0 / v1.5.0）**：天气接口可选 Open-Meteo（默认，含空气质量与分钟级降水）、wttr.in（轻量，3 天预报）、MET Norway（逐小时、约 7 天预报）与**中国天气网**（国内官方，免 Key，实况 + 5 天预报 + 中国标准 AQI + 紫外线指数）；切换后立即用新接口重新拉取全部城市，主页顶部与底部的数据来源标注同步更新，不支持的卡片（空气质量、分钟级降水、逐小时、日出日落）自动隐藏或显示占位。
-- **中国天气网（v1.5.0，国内官方源）**：输入城市中文名后自动通过官方搜索接口解析 9 位城市代码（带省份消歧与「市 / 县」后缀处理，如「霍州」「朝阳市 → 辽宁朝阳」，并缓存结果），再拉取官方 `weather_index` 数据：实况温度、天气现象、风向风速、湿度、气压、能见度、降水、中国标准 AQI / PM2.5、紫外线强度与 5 天预报（高低温、天气、风向、风力）。仅收录国内城市，暂无逐小时、分钟级降水与日出日落；请求自动附带官方站点 Referer 与时间戳。IP 定位服务可选 ipwho.is（默认，返回中文城市名）、ip.sb、GeoJS、ipinfo.io、ipapi.is，只请求所选服务、失败直接提示，不会偷偷回退到其他接口。
+- **可自选数据源（v1.6.0）**：天气接口只保留 **Open-Meteo**（默认，全球覆盖，含空气质量与分钟级降水）与 **中国天气**（参考 Breezy Weather 的 China 数据源，国内首选，15 天预报）；切换后立即用新接口重新拉取全部城市，主页顶部与底部的数据来源标注同步更新。
+- **中国天气（v1.6.0，Breezy China 实现 · 小米天气接口）**：与 Breezy Weather 的 `ChinaService` 同流程——先用经纬度请求 `location/city/geo` 解析 `weathercn:xxxxxxxxx` 城市代码（查不到时用城市名 `location/city/search` 兜底、自动去掉「市 / 省」等行政后缀并缓存）；再请求 `weather/all`（`days=15`、`isLocated` 区分定位城市 / 收藏城市、内置公开 `appKey` 与 `sign`）解析实况、逐小时（约 24 小时）、15 天预报、日出日落、紫外线、风速风向、中国标准 AQI 与 PM2.5 / PM10 / O₃ / NO₂ / SO₂ / CO（CO 由 mg/m³ 换算为 μg/m³）；另外单独请求 `weather/xm/forecast/minutely` 获取未来 2 小时逐分钟降水并聚合为 15 分钟一档（失败只隐藏分钟级卡片，不影响主预报）。覆盖中国大陆城市，全球其他地区请选 Open-Meteo。
+- **按所选服务定位**：默认优先系统定位（GPS / 网络 + BigDataCloud 逆地理中文化）；关闭或不可用时使用所选的 IP 定位服务，仅保留 **ipwho.is**（默认，中文城市名）与 **ip.sb** 两个选项，只请求所选服务、失败直接提示，不会偷偷回退到其他接口。
 - **精确到区县的定位（v1.3.0）**：默认开启「优先使用系统定位」，通过系统定位（GPS / 网络）拿到经纬度后交给 BigDataCloud 免费逆地理编码，输出中文省 / 市 / 县级地名（县级市、县、旗优先显示，如「霍州」；直辖市等无县级单位的显示为「北京」）。关闭开关则退回所选 IP 定位服务。
 - **中文城市搜索（v1.3.0）**：Open-Meteo 地理编码对部分中文县级市无结果，此时自动用拼音重试（「霍州」→ `huozhou`），命中后仍以中文名展示，并保留省 / 市 / 国家信息。
 
@@ -55,7 +54,7 @@
 
 ### 🔔 Android 原生后台能力（v1.1.0 新增，参考 Breezy Weather）
 
-- **天气常驻通知**：前台服务维持一条低打扰的常驻通知，实时显示当前城市、温度、天气现象、高低温、空气质量与更新时间，带「刷新」按钮；约每 30 分钟（服务内每 10 分钟检查，数据超过 25 分钟视为过期）自动向 Open-Meteo 拉取最新数据，通知底部会标注当前数据来源。可在「设置 → 后台运行与通知 → 天气常驻通知」随时关闭。若在应用内选择了 wttr.in 或 MET Norway，通知与小组件仍会同步应用内刷新后的数据，但后台定时自动刷新目前仅支持 Open-Meteo。
+- **天气常驻通知**：前台服务维持一条低打扰的常驻通知，实时显示当前城市、温度、天气现象、高低温、空气质量与更新时间，带「刷新」按钮；约每 30 分钟（服务内每 10 分钟检查，数据超过 25 分钟视为过期）自动向 Open-Meteo 拉取最新数据，通知底部会标注当前数据来源。可在「设置 → 后台运行与通知 → 天气常驻通知」随时关闭。若在应用内选择了「中国天气」，通知与小组件仍会同步应用内刷新后的数据，但后台定时自动刷新目前仅支持 Open-Meteo。
 - **桌面小组件（4×2）**：Breezy 风格的蓝天下拉渐变小卡片，展示城市、当前温度、天气图标与文案、高低温、空气质量与更新时间，点击打开应用，点击右上角可立即刷新；支持在「设置 → 后台运行与通知 → 桌面小组件」一键请求固定到桌面（不支持的桌面会提示长按桌面手动添加）。
 - **后台运行保护引导页（Don't kill my app）**：按「允许通知 → 忽略电池优化 → 允许全屏闹钟提醒 → 允许自启动与后台运行 → 允许后台弹出界面（显示在其他应用上层） → 最近任务界面加锁」六步给出可操作清单，实时检测每一项的授权状态；其中「允许后台弹出界面」对应 Android 的「显示在其他应用上层」特殊权限（`SYSTEM_ALERT_WINDOW`），授权后应用在后台也能直接拉起全屏提醒界面（亮屏时无需用户再点通知）；根据机型自动匹配小米 / 红米（MIUI · HyperOS）、华为 / 荣耀、OPPO / 一加 / realme、vivo / iQOO、三星、魅族、原生 Android 的厂商设置路径，并可一键跳转到系统对应页或 dontkillmyapp.com 对应厂商说明页。
 - **开机自恢复**：开机、时间 / 时区变更、应用更新或精确闹钟权限变化后自动重新调度闹钟并恢复常驻服务。
@@ -148,7 +147,7 @@ flutter build apk --release
 flutter build ios --release
 ```
 
-APK 产物位于 `build/app/outputs/flutter-apk/app-release.apk`。v1.5.0 的构建产物同时放在仓库的 [`release/晴时-v1.5.0.apk`](release/)，可直接下载安装（见下方「安装 APK」）；旧版 `release/晴时-v1.4.0.apk`、`release/晴时-v1.2.0.apk`、`release/晴时-v1.1.0.apk` 仍保留。
+APK 产物位于 `build/app/outputs/flutter-apk/app-release.apk`。v1.6.0 的构建产物同时放在仓库的 [`release/晴时-v1.6.0.apk`](release/)，可直接下载安装（见下方「安装 APK」）；旧版 `release/晴时-v1.5.0.apk`、`release/晴时-v1.4.0.apk`、`release/晴时-v1.2.0.apk`、`release/晴时-v1.1.0.apk` 仍保留。
 
 Web 构建产物位于 `build/web/`，可直接用任意静态服务器托管：
 
@@ -161,7 +160,7 @@ python3 -m http.server 8765 --directory build/web
 
 ```bash
 flutter analyze   # 0 issues
-flutter test      # 149 个单元测试与组件测试
+flutter test      # 137 个单元测试与组件测试
 ```
 
 ---
@@ -172,7 +171,7 @@ flutter test      # 149 个单元测试与组件测试
 
 ### 安装 APK
 
-1. 取到 `release/晴时-v1.5.0.apk`（或自行构建的 `build/app/outputs/flutter-apk/app-release.apk`）传到 Android 手机（Android 7.0 / API 24 及以上）。
+1. 取到 `release/晴时-v1.6.0.apk`（或自行构建的 `build/app/outputs/flutter-apk/app-release.apk`）传到 Android 手机（Android 7.0 / API 24 及以上）。
 2. 点击安装；首次安装需在系统弹窗里允许「安装未知来源应用」。
 3. 首次启动会请求**通知权限**，请选择允许；随后在「设置 → 后台运行与通知」或闹钟页顶部的提示条进入**后台运行保护**引导页，按清单逐项放行。
 4. **想让闹钟 / 计时器 / 日程提醒到点直接全屏弹出**：请务必在引导页第 5 步点「后台弹出界面设置」，在系统列表里允许晴时「显示在其他应用上层」（部分厂商叫「后台弹出界面」「悬浮窗」）；并到系统电池设置里允许自启动、关闭省电限制。定位方面首次点「使用我的位置」时请允许定位权限。
@@ -188,7 +187,7 @@ flutter test      # 149 个单元测试与组件测试
 | 日程提醒后台弹出（v1.4.0） | `NativeBridge.syncEventReminders()` 接收 Dart 侧全部未来提醒；`ReminderScheduler` 批量登记 / 取消；到点 `AlarmRing.show(kind=event)` 全屏展示标题、时间与备注，可稍后 5 分钟；开机自动 restore | `ReminderScheduler.kt`、`ReminderReceiver.kt`、`AlarmRing.kt` |
 | 后台直启全屏界面（v1.4.0） | `AlarmRing.launchDirect()`：Android 14+ 用 `ActivityOptions.setPendingIntentBackgroundActivityStartMode(ALLOWED)`，配合 `SYSTEM_ALERT_WINDOW`「显示在其他应用上层」权限与高优先级全屏通知，在亮屏 / 锁屏时直接弹出提醒界面 | `AlarmRing.kt`、`AlarmRingActivity.kt` |
 | 稍后提醒 / 停止 | 响铃界面的操作写入 `NativeStore` 待办队列并立即重排下一次闹钟；应用回到前台时 `AppState.syncWithNativeOnResume()` 合并回 Dart 状态并持久化 | `AlarmRingActivity.kt`、`NativeStore.kt`、`lib/state/app_state.dart` |
-| 天气常驻通知 | 前台服务（`foregroundServiceType="specialUse"`）持有低打扰常驻通知，每 10 分钟检查一次、数据超过 25 分钟用 Open-Meteo 刷新并更新通知；通知文案读取应用同步的 `api` / `sourceLabel`，选择其他数据源时不覆盖应用内数据 | `WeatherKeepAliveService.kt`、`WeatherNative.kt`、`WeatherUi.kt` |
+| 天气常驻通知 | 前台服务（`foregroundServiceType="specialUse"`）持有低打扰常驻通知，每 10 分钟检查一次、数据超过 25 分钟用 Open-Meteo 刷新并更新通知；通知文案读取应用同步的 `api` / `sourceLabel`，选择「中国天气」时不覆盖应用内数据 | `WeatherKeepAliveService.kt`、`WeatherNative.kt`、`WeatherUi.kt` |
 | 桌面小组件 4×2 | `AppWidgetProvider` + `RemoteViews`，30 分钟系统心跳 + 过期自动拉取；点击卡片打开应用、点击刷新图标立即更新 | `WeatherWidgetProvider.kt`、`ActionReceiver.kt`、`res/layout/widget_weather.xml` |
 | Don't kill my app 引导 | 引导页六步清单（新增「允许后台弹出界面」）+ 厂商自带管理页的 Intent 跳转 + dontkillmyapp.com 说明页 | `lib/screens/weather/background_guide_page.dart`、`NativeBridge.kt` |
 | 开机自恢复 | 监听 `BOOT_COMPLETED`、`TIME_SET`、`TIMEZONE_CHANGED`、`MY_PACKAGE_REPLACED`、`SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED` 重新排程 | `BootReceiver.kt` |
@@ -242,13 +241,13 @@ lib/
 │   ├── weather.dart          # WeatherData / CurrentWeather / HourlyPoint / DailyPoint / MinutelyPoint / AirQuality
 │   ├── city.dart             # 城市（缓存键按坐标三位小数）
 │   ├── app_settings.dart     # 单位、主题、隐藏卡片、天气接口与定位服务选择等设置
-│   ├── data_sources.dart     # WeatherApi（Open-Meteo / wttr.in / MET Norway / 中国天气网）与 IpGeoProvider（5 家 IP 定位服务）枚举
+│   ├── data_sources.dart     # WeatherApi（Open-Meteo / 中国天气）与 IpGeoProvider（ipwho.is / ip.sb）枚举、旧设置迁移
 │   ├── calendar_event.dart   # 日程
 │   ├── alarm.dart            # 闹钟（重复规则、稍后提醒、shouldRing 判定）
 │   └── world_clock_city.dart # 预置全球城市表
 ├── services/
-│   ├── weather_service.dart  # 多数据源天气服务：Open-Meteo（预报+空气质量）/ wttr.in / MET Norway / 中国天气网（城市代码解析+实况/5 天/AQI），统一为 WeatherData 并归一错误文案
-│   ├── geo_service.dart      # 城市搜索（Open-Meteo 地理编码 + 拼音兜底）与定位（系统定位 + BigDataCloud 逆地理优先，可切回 5 家 IP 服务）
+│   ├── weather_service.dart  # 多数据源天气服务：Open-Meteo（预报+空气质量）/ 中国天气（参考 Breezy ChinaService：weathercn 城市解析 + weather/all + minutely），统一为 WeatherData 并归一错误文案
+│   ├── geo_service.dart      # 城市搜索（Open-Meteo 地理编码 + 拼音兜底）与定位（系统定位 + BigDataCloud 逆地理优先，可切回 ipwho.is / ip.sb）
 │   ├── native_bridge.dart    # Android 原生能力桥接（MethodChannel：闹钟、计时器、日程提醒、常驻通知、小组件、权限与厂商设置）
 │   └── storage.dart          # SharedPreferences 持久化封装（JSON 读写容错）
 ├── state/
@@ -295,7 +294,7 @@ test/
 ├── formatters_test.dart      # 各类单位与日期格式化
 ├── weather_utils_test.dart   # 风级、AQI、月相、降水摘要、生活建议
 ├── lunar_utils_test.dart     # 农历、节气、节日、宜忌
-├── services_test.dart        # MockClient 驱动的接口解析与容错（Open-Meteo / wttr.in / MET Norway / 中国天气网 / 5 家 IP 定位 / 枚举与设置序列化）
+├── services_test.dart        # MockClient 驱动的接口解析与容错（Open-Meteo / 中国天气（Breezy 小米接口）/ ipwho.is / ip.sb / 枚举与设置迁移）
 ├── app_state_test.dart       # 状态管理：初始化、城市增删排序、刷新失败回退、日程/闹钟/世界时钟
 ├── native_bridge_test.dart   # 原生桥接：平台降级、状态解析、方法与参数透传、闹钟变更解析、异常容错
 ├── background_guide_test.dart# 后台运行保护引导页、设置页后台分区与数据源切换、AppState ↔ 原生同步（闹钟载荷、天气载荷、稍后提醒/停止合并）
@@ -314,45 +313,39 @@ test/
 
 ## 🌐 数据来源
 
-所有数据源均为**免费、无需 API Key** 的公开接口，可在应用内「设置 → 天气数据源」随时切换；具体限额以各服务官网为准。
+所有数据源均为**免费、无需自行申请 API Key** 的公开接口，可在应用内「设置 → 天气数据源」随时切换；具体限额以各服务官网为准。
 
 | 用途 | 可选服务 | 说明 |
 | --- | --- | --- |
-| 天气预报（默认） | [Open-Meteo Forecast API](https://open-meteo.com/en/docs) | 当前、逐小时（48h）、逐日（7d）、分钟级降水（15 分钟 × 12），功能最全 |
-| 天气预报（可选） | [wttr.in](https://wttr.in/) `?format=j1` | 轻量，3 天预报、每 3 小时一个节点；含日出日落；不含空气质量与分钟级降水 |
-| 天气预报（可选） | [MET Norway Locationforecast 2.0](https://api.met.no/weatherapi/locationforecast/2.0) | 约 65 小时逐小时 + 延伸预报，本地聚合为最多 7 天；需带 User-Agent；不含空气质量、分钟级降水与日出日落 |
-| 天气预报（可选，国内官方 · v1.5.0） | [中国天气网](https://www.weather.com.cn/)（`toy1.weather.com.cn` 城市搜索 + `d1.weather.com.cn/weather_index`） | 中国气象局公共气象服务中心官方数据，免 Key；实况、5 天预报、中国标准 AQI / PM2.5、紫外线指数；覆盖国内省 / 市 / 县；不含逐小时、分钟级降水与日出日落 |
-| 空气质量 | [Open-Meteo Air Quality API](https://open-meteo.com/en/docs/air-quality-api) | US AQI 与六项污染物，仅在天气接口为 Open-Meteo 时提供；失败时不阻塞天气预报展示 |
-| 城市搜索 | [Open-Meteo Geocoding API](https://open-meteo.com/en/docs/geocoding-api) | 中文城市名搜索；不随天气接口切换；热门城市列表内置于应用 |
-| IP 定位（可选） | [ipwho.is](https://ipwho.is/)（默认，中文城市名）、[ip.sb](https://api.ip.sb/geoip)、[GeoJS](https://get.geojs.io/)、[ipinfo.io](https://ipinfo.io/)、[ipapi.is](https://api.ipapi.is/) | 仅用于获取大致城市与坐标；只请求所选服务，不回退 |
+| 天气预报（默认） | [Open-Meteo Forecast API](https://open-meteo.com/en/docs) | 当前、逐小时（48h）、逐日（7d）、分钟级降水（15 分钟 × 12），全球覆盖、功能最全；空气质量来自 [Open-Meteo Air Quality API](https://open-meteo.com/en/docs/air-quality-api)（US AQI + 六项污染物，失败不阻塞预报） |
+| 天气预报（可选 · v1.6.0，参考 Breezy Weather） | **中国天气**（小米天气接口 `weatherapi.market.xiaomi.com/wtr-v3/`） | 与 Breezy Weather `ChinaService` 同样的接口与解析：`location/city/geo`（搜索兜底 `location/city/search`）解析 `weathercn` 城市代码 → `weather/all`（`days=15`，内置公开 `appKey=weather20151024`、`sign=zUFJoAR2ZVrDy1vF3D07`）+ `weather/xm/forecast/minutely`；数据来自北京天气 / 彩云天气 / 中国环境监测总站；提供实况、逐小时、15 天预报、2 小时分钟级降水、中国标准 AQI 与日出日落；仅覆盖中国大陆 |
+| 城市搜索 | [Open-Meteo Geocoding API](https://open-meteo.com/en/docs/geocoding-api) | 中文城市名搜索（失败转拼音兜底）；不随天气接口切换；热门城市列表内置于应用 |
+| IP 定位（可选） | [ipwho.is](https://ipwho.is/)（默认，中文城市名）、[ip.sb](https://api.ip.sb/geoip) | 仅用于获取大致城市与坐标；只请求所选服务，不回退 |
 | 系统定位 + 逆地理编码（v1.3.0，默认） | 系统 GPS / 网络定位（`geolocator`）→ [BigDataCloud Reverse Geocode](https://www.bigdatacloud.com/)（免 Key，中文省 / 市 / 县级地名） | 仅在用户点「使用我的位置」或首次无城市自动定位且授予定位权限时调用 |
 | 农历 / 节气 | [`lunar`](https://pub.dev/packages/lunar)（Dart 包） | 本地计算，无网络请求 |
 | 时区 | [`timezone`](https://pub.dev/packages/timezone)（IANA 时区库） | 本地计算世界时钟与数据源时区换算 |
 
-> 实际测试中 [ipapi.co](https://ipapi.co/) 与 freeipapi.com 在部分网络下会超时，因此未列入可选定位服务。
-> Open-Meteo 与 MET Norway 数据采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 许可，wttr.in 数据来自 WorldWeatherOnline；使用本应用时请保留下方数据来源署名。
+> 「中国天气」数据与实现参考 [Breezy Weather](https://github.com/breezy-weather/breezy-weather)（LGPL，仅参考接口与解析行为，应用侧为独立 Dart 实现）；按 Breezy 的署名要求，界面底部标注「北京天气 · 彩云天气 · 中国环境监测总站（经小米天气接口）」。Open-Meteo 数据采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 许可；使用本应用时请保留下方数据来源署名。
 
-### 数据源可切换（v1.2.0）
+### 数据源可切换（v1.6.0 精简为 2 个）
 
 | 天气接口 | 默认 | 空气质量 | 分钟级降水 | 日出日落 | 特色 |
 | --- | --- | --- | --- | --- | --- |
-| Open-Meteo | ✅ | ✅ | ✅ | ✅ | 功能最全 · 推荐，支持 Android 后台自动刷新 |
-| wttr.in | | — | — | ✅ | 轻量 · 3 天预报 |
-| MET Norway | | — | — | — | 逐小时 · 7 天预报 |
-| 中国天气网（v1.5.0） | | ✅（中国标准 AQI） | — | — | 国内官方 · 免 Key · 实况 + 5 天预报 + 紫外线 |
+| Open-Meteo | ✅ | ✅（US AQI） | ✅（15 分钟 × 12） | ✅ | 全球覆盖 · 功能最全，支持 Android 后台自动刷新 |
+| 中国天气（v1.6.0） | | ✅（中国标准 AQI） | ✅（2 小时，15 分钟聚合） | ✅ | 参考 Breezy China 数据源 · 小米天气接口 · 逐小时 + 15 天预报 |
 
 - 在「设置 → 天气数据源」点选即可切换；天气页顶部「数据来源 XXX」、底部署名、常驻通知与小组件上的来源标注都会随之更新。
-- 切换天气接口后立即用新接口重新拉取所有城市；新接口不提供的数据卡片（空气质量、分钟级降水、逐小时）会自动隐藏或显示「暂无数据」。
-- 中国天气网要求城市带有中文名（应用内搜索 / 定位得到的国内城市均满足），按城市名 + 省份解析官方代码；若提示「暂未收录」，说明该地名不在中国天气网城市库里，可换其他数据源。空气质量卡片在中国天气网下标注为「AQI · 中国标准」，与 Open-Meteo 的「美国标准」区分展示。
-- wttr.in、MET Norway 与中国天气网在部分浏览器中可能受跨域（CORS）限制，推荐在 Android 端使用。
-- 原生常驻通知 / 小组件的**后台定时刷新**目前只支持 Open-Meteo：选择其他接口时原生层不会用 Open-Meteo 覆盖你的数据，应用打开时的刷新会照常同步到通知与小组件。
+- 切换天气接口后立即用新接口重新拉取所有城市；两源均提供空气质量、分钟级降水、逐小时与日出日落，卡片都会展示。
+- 中国天气通过经纬度解析 `weathercn` 城市代码（查不到时用城市名搜索并自动去掉「市 / 省 / 自治区」后缀兜底），仅覆盖中国大陆城市；若提示「中国天气暂不支持该地区」，请切换 Open-Meteo。空气质量卡片在中国天气下标注为「AQI · 中国标准」，与 Open-Meteo 的「美国标准」区分展示。
+- 旧版设置迁移：v1.5.0 的「中国天气网（`weatherCn`）」自动映射到「中国天气（`china`）」；已下线的 `wttrIn` / `metNorway` 回退 `openMeteo`，`geojs` / `ipinfo` / `ipapiis` 回退 `ipwhois`。
+- 原生常驻通知 / 小组件的**后台定时刷新**目前只支持 Open-Meteo：选择中国天气时原生层不会用 Open-Meteo 覆盖你的数据，应用打开时的刷新会照常同步到通知与小组件。
 
 ---
 
 ## 🔒 隐私说明
 
-- **天气、空气质量**请求只发送所选城市的经纬度（选择中国天气网时只发送城市中文名与省份用于解析官方城市代码，不发送账号或设备标识）至你选中的天气接口（默认 Open-Meteo；也可选 wttr.in / MET Norway / 中国天气网）；**城市搜索**只把关键词发给 Open-Meteo 地理编码；均不含任何账号或设备标识。
-- **定位**仅在首次启动无城市或用户主动点击「使用我的位置」时触发：默认请求系统定位权限，用 GPS / 网络取得经纬度后发给 BigDataCloud 逆地理编码换取中文地名，不在本地或服务器保存轨迹；关闭「优先使用系统定位」或在设置页拒绝权限时，改为向你选中的 IP 定位服务（默认 ipwho.is；也可选 ip.sb / GeoJS / ipinfo.io / ipapi.is）请求一次获取粗略城市，且不会先请求其他定位服务再回退。
+- **天气、空气质量**请求只发送所选城市的经纬度（以及兜底时可能发送城市中文名；中国天气内置公开 `appKey` / `sign`，不含账号或设备标识）至你选中的天气接口（默认 Open-Meteo；也可选中国天气 / 小米天气接口）；**城市搜索**只把关键词发给 Open-Meteo 地理编码；均不含任何账号或设备标识。
+- **定位**仅在首次启动无城市或用户主动点击「使用我的位置」时触发：默认请求系统定位权限，用 GPS / 网络取得经纬度后发给 BigDataCloud 逆地理编码换取中文地名，不在本地或服务器保存轨迹；关闭「优先使用系统定位」或在设置页拒绝权限时，改为向你选中的 IP 定位服务（默认 ipwho.is；也可选 ip.sb）请求一次获取粗略城市，且不会先请求其他定位服务再回退。
 - **闹钟、计时器与日程提醒**的响铃与全屏展示全部在设备本地由 Android 系统调度完成，日程内容仅保存在本机存储，不会上传。
 - 设置、城市列表、日程、闹钟、世界时钟与最近的天气缓存**全部保存在本机**（Web 为浏览器 `localStorage`，移动端为应用私有存储），不经过任何自有服务器，卸载或清除站点数据即全部删除。
 - 应用**没有**埋点、广告、统计或第三方 SDK；网络请求仅限上表所列服务。
@@ -368,9 +361,9 @@ test/
 - **APK 使用 debug 签名**：便于直接安装体验，不适合直接上架。
 - **IP 定位为粗略定位**：IP 库登记的运营商出口常在省会（例如山西临汾霍州的 IP 可能显示为太原），因此 v1.3.0 默认改用系统定位 + 逆地理编码到区县；若关闭该开关或在浏览器 / 桌面端使用 IP 定位，仍可能出现只到市级的偏差。定位失败时首次启动回退到默认城市北京、手动定位则以 SnackBar 提示，不会影响其他功能；应用不会自动改用其他定位接口。
 - **中文城市搜索**：Open-Meteo 地理编码对部分县级市中文名无结果，v1.3.0 会用拼音重试（如「霍州」→ `huozhou`）；极少数生僻地名或纯英文名仍可能搜不到，可直接用英文名或从天气城市列表里选择附近城市。
-- **数据源差异**：wttr.in 只提供 3 天预报与 3 小时间隔，MET Norway 不提供空气质量、分钟级降水与日出日落，且其逐日数据由应用按当地日期聚合；中国天气网只收录国内城市，提供实况、5 天预报、中国标准 AQI 与紫外线指数，但不含逐小时、分钟级降水与日出日落（AQI 口径与中国生态环境部标准一致，与 Open-Meteo 的 US AQI 不可直接对比）；各公开接口均有频率限制，遇到 429 时会提示稍后再试或切换其他数据源。
-- **后台自动刷新仅支持 Open-Meteo**：选择 wttr.in、MET Norway 或中国天气网时，Android 常驻通知与桌面小组件不会在后台定时拉取，而是保持应用内最近一次同步的数据，打开应用刷新后自动更新。
-- **中国天气网接口为非官方文档化的公开页面接口**：请求需要带 `Referer: https://www.weather.com.cn/` 与时间戳参数，若官方日后调整页面结构或接口地址，解析可能失效，届时可切换到 Open-Meteo 等其他数据源。
+- **数据源差异**：中国天气（Breezy 的 China 源 / 小米天气接口）只覆盖中国大陆城市，提供约 24 小时逐小时、15 天预报、2 小时分钟级降水、中国标准 AQI 与日出日落，但不提供云量、露点、阵风等明细字段（界面显示「—」），其 AQI 口径与中国生态环境部标准一致，与 Open-Meteo 的 US AQI 不可直接对比；Open-Meteo 全球覆盖但逐日预报为 7 天。两源接口返回的天气预警暂未在界面展示；各公开接口均有频率限制，遇到 429 时会提示稍后再试或切换其他数据源。
+- **后台自动刷新仅支持 Open-Meteo**：选择中国天气时，Android 常驻通知与桌面小组件不会在后台定时拉取，而是保持应用内最近一次同步的数据，打开应用刷新后自动更新。
+- **中国天气接口复用 Breezy Weather 的公开接口与常量**：`weatherapi.market.xiaomi.com/wtr-v3/` 使用的 `appKey` / `sign` 来自开源项目 Breezy Weather 的公开实现，并非官方开放文档；若小米日后调整接口、签名或字段，解析可能失效，届时可切换到 Open-Meteo。分钟级降水接口偶发失败时应用只隐藏分钟级卡片，不影响主预报。
 - **逐小时预报最多请求 48 小时、未来 7 天**，缓存 10 分钟后视为过期。
 - 月相采用平均朔望月推算，月龄与真实值存在 ±0.5 天左右的偏差，用于展示名称与照明比例足够。
 - 分钟级降水为 15 分钟粒度的短临预报，与所有短临预报一样存在不确定性，仅供参考。
@@ -382,13 +375,14 @@ test/
 
 ## 📄 许可
 
-应用源码以 MIT 许可开源。第三方数据与依赖遵循各自许可：Open-Meteo（CC BY 4.0）、MET Norway（CC BY 4.0）、wttr.in（WorldWeatherOnline 数据）、中国天气网（中国气象局公共气象服务中心，数据仅供参考）、`lunar`、`timezone`、`http`、`shared_preferences`、`intl`、`material_ui`、`cupertino_icons`。
+应用源码以 MIT 许可开源。第三方数据与依赖遵循各自许可：Open-Meteo（CC BY 4.0）、中国天气（数据来自北京天气 / 彩云天气 / 中国环境监测总站，经小米天气接口；接口与解析行为参考 Breezy Weather，LGPL-3.0）、`lunar`、`timezone`、`http`、`shared_preferences`、`intl`、`material_ui`、`cupertino_icons`。
 
 ---
 
 ## 🗒 版本记录
 
-- **v1.5.0**（当前）：天气源接入中国本土——新增「中国天气网」免 Key 官方数据源（城市代码搜索带省份消歧与后缀处理并缓存；实况、5 天预报、中国标准 AQI / PM2.5、紫外线指数与生活指数；自动带官方 Referer 与时间戳）；`AirQuality` 新增 `cnAqi` 字段，空气质量卡片按数据源标注「AQI · 中国标准 / 美国标准」；修复世界时钟日期行在部分日期宽度下溢出 3.8px 的问题。
+- **v1.6.0**（当前）：按 Breezy Weather 的 China 数据源重做「中国天气」——改为小米天气接口 `weatherapi.market.xiaomi.com/wtr-v3/`：经纬度 `location/city/geo`（`location/city/search` 兜底并缓存）解析 `weathercn` 城市代码，`weather/all`（`days=15`、`isLocated`、内置公开 `appKey` / `sign`）解析实况、逐小时、15 天预报、日出日落、中国标准 AQI 与六项污染物，`weather/xm/forecast/minutely` 解析 2 小时逐分钟降水并聚合为 15 分钟一档；天气源精简为 Open-Meteo / 中国天气，IP 定位精简为 ipwho.is / ip.sb（外加系统定位），旧设置自动迁移 / 回退；设置说明与测试同步更新。
+- **v1.5.0**：天气源接入中国本土——新增「中国天气网」免 Key 官方数据源（城市代码搜索带省份消歧与后缀处理并缓存；实况、5 天预报、中国标准 AQI / PM2.5、紫外线指数与生活指数；自动带官方 Referer 与时间戳）；`AirQuality` 新增 `cnAqi` 字段，空气质量卡片按数据源标注「AQI · 中国标准 / 美国标准」；修复世界时钟日期行在部分日期宽度下溢出 3.8px 的问题。
 - **v1.4.0**：闹钟、计时器、日程提醒到点统一直接全屏弹出并响铃（新增 `ReminderScheduler` / `ReminderReceiver`，原生 `setAlarmClock` 调度，退出或划掉后仍生效）；新增日程「到点提醒」（准时 / 提前 5、15、30 分钟 / 提前 1 小时 / 不提醒）；后台运行保护引导新增「允许后台弹出界面（显示在其他应用上层）」步骤，设置页状态面板新增对应状态；Android 14+ 使用 `ActivityOptions` 允许后台直启 Activity，并兼容重新打开应用后恢复运行中的计时器。
 - **v1.3.0**：定位更准——「优先使用系统定位」默认开启，系统定位（GPS / 网络）+ BigDataCloud 免 Key 逆地理编码到区县级中文地名（解决山西临汾霍州只显示太原的问题），可在设置里切回 IP 定位；中文城市搜索失败时自动拼音重试（「霍州」→ `huozhou`）并以中文展示。
 - **v1.2.0**：天气接口可自选（Open-Meteo / wttr.in / MET Norway，均为免 API Key 公开接口）；IP 定位服务可自选（ipwho.is / ip.sb / GeoJS / ipinfo.io / ipapi.is，不再自动回退）；设置页新增「天气数据源」分区，天气页、常驻通知与桌面小组件标注当前数据来源；新增数据源解析与切换测试。

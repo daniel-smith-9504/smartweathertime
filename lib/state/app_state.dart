@@ -188,6 +188,7 @@ class AppState extends ChangeNotifier {
         timezone: city.timezone,
         cityName: city.name,
         admin1: city.admin1,
+        isCurrentLocation: city.isCurrentLocation,
       );
       _weather[key] = data;
       _refreshedThisSession.add(key);

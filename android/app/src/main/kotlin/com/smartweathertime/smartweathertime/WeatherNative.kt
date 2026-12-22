@@ -20,7 +20,7 @@ object WeatherNative {
      * 网络失败或数据异常时返回 null，调用方保留旧载荷。
      */
     fun fetch(c: Context, payload: JSONObject): JSONObject? {
-        // 用户在应用内选择了其他天气接口（wttr.in / MET Norway）时，原生层不直接用 Open-Meteo 覆盖其数据；
+        // 用户在应用内选择了其他天气接口（如中国天气）时，原生层不直接用 Open-Meteo 覆盖其数据；
         // 常驻通知与小组件会保持应用内刷新后的最新内容。
         if (payload.optString("api", "openMeteo") != "openMeteo") return null
         val lat = payload.optDouble("latitude", Double.NaN)

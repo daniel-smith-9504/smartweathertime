@@ -103,9 +103,9 @@ void main() {
 
     // 主视觉与各分区
     expect(find.text('北京'), findsWidgets);
-    expect(find.textContaining('最高'), findsWidgets);
-    expect(find.textContaining('分钟级降水'), findsWidgets);
-    expect(find.textContaining('24 小时预报'), findsWidgets);
+    expect(find.textContaining('体感温度'), findsWidgets);
+    expect(find.textContaining('逐小时预报'), findsWidgets);
+    expect(find.textContaining('每日预报'), findsWidgets);
     expect(find.textContaining('7 天预报'), findsWidgets);
     expect(find.textContaining('空气质量'), findsWidgets);
     expect(find.textContaining('生活建议'), findsWidgets);
@@ -129,31 +129,35 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
-    // 详情页关键分区
-    expect(find.text('天气情况'), findsOneWidget);
+    // 详情页关键分区（默认显示“天气情况”单图表，其余图表收在右下角目录中）
+    expect(find.text('天气情况'), findsWidgets);
     expect(find.text('白天'), findsWidgets);
     expect(find.text('夜间'), findsWidgets);
     expect(find.text('实际温度'), findsOneWidget);
     expect(find.text('体感温度'), findsOneWidget);
     expect(find.text('供热度日'), findsOneWidget);
     expect(find.text('降水概率'), findsOneWidget);
-    expect(find.text('风况'), findsOneWidget);
-    expect(find.text('空气质量'), findsOneWidget);
-    expect(find.text('日月升落'), findsOneWidget);
 
     // 实际温度 → 体感温度
     await tester.tap(find.text('体感温度'));
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.textContaining('体感温度。'), findsOneWidget);
 
-    // 右下角浮动目录展开并跳转
+    // 右下角浮动目录展开（交错弹性动画）并切换图表
     await tester.tap(find.byIcon(Icons.thermostat_rounded).last);
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 520));
     expect(find.byIcon(Icons.close_rounded), findsOneWidget);
+    expect(find.text('风况'), findsOneWidget);
+    expect(find.text('空气质量'), findsOneWidget);
+    expect(find.text('降水量'), findsOneWidget);
+    expect(find.text('日月升落'), findsOneWidget);
     await tester.tap(find.text('风况').last);
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 520));
     expect(find.byIcon(Icons.close_rounded), findsNothing);
-    expect(find.text('最大风速'), findsOneWidget);
+    expect(find.text('最大风速'), findsWidgets);
+    expect(find.text('蒲福风级'), findsOneWidget);
 
     await unmount(tester);
   });
@@ -162,7 +166,7 @@ void main() {
     final weather = FakeWeatherService(results: [buildSampleWeather(dailyCount: 15)]);
     await pumpApp(tester, weather: weather);
 
-    expect(find.text('15 天预报'), findsWidgets);
+    expect(find.textContaining('15 天预报'), findsWidgets);
     expect(find.textContaining('7 天预报'), findsNothing);
 
     await unmount(tester);
@@ -182,7 +186,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
 
     expect(find.text('天气加载失败'), findsNothing);
-    expect(find.textContaining('24 小时预报'), findsWidgets);
+    expect(find.textContaining('逐小时预报'), findsWidgets);
 
     await unmount(tester);
   });

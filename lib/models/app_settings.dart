@@ -24,9 +24,9 @@ class WeatherSection {
   static const List<String> all = [nowcast, hourly, daily, air, sunMoon, details, life];
 
   static const Map<String, String> titles = {
-    nowcast: '分钟级降水',
-    hourly: '24 小时预报',
-    daily: '多日预报',
+    nowcast: '分钟级降水摘要',
+    hourly: '逐小时预报',
+    daily: '每日预报',
     air: '空气质量',
     sunMoon: '日出日落与月相',
     details: '详细指标',
@@ -34,9 +34,9 @@ class WeatherSection {
   };
 
   static const Map<String, String> descriptions = {
-    nowcast: '未来一小时每 15 分钟的降水强度',
-    hourly: '逐小时温度、降水概率与风速曲线',
-    daily: '未来多天高低温走势与天气现象（最多 15 天）',
+    nowcast: '显示在逐小时预报卡片顶部的未来两小时降水提示',
+    hourly: '逐小时温度、风况与体感温度曲线（可横向滑动）',
+    daily: '横向每日预报：5 列可见，可横滑查看全部 15 天高低温与夜间天气',
     air: 'AQI 与主要污染物浓度',
     sunMoon: '日出日落轨迹、白昼时长与月相',
     details: '体感、湿度、气压、能见度、紫外线等',

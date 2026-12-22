@@ -7,7 +7,7 @@ enum WeatherApi {
     label: 'Open-Meteo',
     tagline: '全球覆盖 · 功能最全',
     host: 'api.open-meteo.com',
-    description: '逐小时 48 小时、7 天预报、15 分钟降水与空气质量（US AQI + 6 项污染物），支持中文城市与地名，全球覆盖。',
+    description: '逐小时 48 小时、15 天预报、15 分钟降水与空气质量（US AQI + 6 项污染物），支持中文城市与地名，全球覆盖。',
     attribution: '数据来源：Open-Meteo（CC BY 4.0）· 天气信息仅供参考',
     hasAirQuality: true,
     hasMinutely: true,

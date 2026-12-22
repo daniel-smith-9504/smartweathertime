@@ -218,7 +218,7 @@ void main() {
       expect(q['latitude'], '39.9075');
       expect(q['longitude'], '116.3972');
       expect(q['timezone'], 'auto');
-      expect(q['forecast_days'], '7');
+      expect(q['forecast_days'], '15');
       expect(q['current'], contains('temperature_2m'));
       expect(q['current'], contains('apparent_temperature'));
       expect(q['current'], contains('wind_speed_10m'));

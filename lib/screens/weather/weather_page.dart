@@ -410,7 +410,7 @@ class _WeatherHero extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.only(top: 12, left: 4),
                     child: Text(
-                      '°C',
+                      unit == TempUnit.fahrenheit ? '°F' : '°C',
                       style: TextStyle(fontSize: 44, fontWeight: FontWeight.w500, height: 1, color: sky.onHero),
                     ),
                   ),

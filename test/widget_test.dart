@@ -119,6 +119,22 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('切换华氏度后，主页大温度单位同步显示 °F', (tester) async {
+    final state = await pumpApp(tester);
+    expect(find.text('°C'), findsOneWidget);
+    expect(find.text('°F'), findsNothing);
+
+    await state.updateSettings(state.settings.copyWith(tempUnit: TempUnit.fahrenheit));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.text('°F'), findsOneWidget);
+    expect(find.text('°C'), findsNothing);
+    expect(find.text('华氏度 °F'), findsNothing);
+
+    await unmount(tester);
+  });
+
   testWidgets('点击「查看更多」进入 Breezy 风格天气情况详情页，支持切换体感与浮动目录', (tester) async {
     await pumpApp(tester);
 

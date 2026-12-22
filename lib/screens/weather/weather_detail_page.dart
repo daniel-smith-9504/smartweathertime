@@ -866,11 +866,11 @@ class _ConditionsView extends StatelessWidget {
             const Padding(padding: EdgeInsets.only(bottom: 2), child: _InfoIconTooltip('供热度日（HDD）表示室外平均温度低于 18°C 时，为保持室内舒适所需补充的热量，以度·日计。')),
             const SizedBox(width: 4),
             TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0, end: hdd.toDouble()),
+              tween: Tween(begin: 0, end: (unit == TempUnit.fahrenheit ? hdd * 9 / 5 : hdd.toDouble())),
               duration: const Duration(milliseconds: 700),
               curve: Curves.easeOutCubic,
               builder: (context, v, _) => Text(
-                '${v.round()}°C',
+                '${v.round()}${unit == TempUnit.fahrenheit ? '°F' : '°C'}',
                 style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: _kText, height: 1.05),
               ),
             ),

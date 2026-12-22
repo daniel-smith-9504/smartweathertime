@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../core/breezy_levels.dart';
 import '../models/data_sources.dart';
 import '../models/weather.dart';
 
@@ -528,6 +529,9 @@ class WeatherService {
     final offset = _offsetForTimezone(timezone) ?? 8 * 3600;
     final pubWall = _chinaWallFromIso(cur['pubTime']?.toString(), offset);
     final today = DateTime(pubWall.year, pubWall.month, pubWall.day);
+    final curHumidity = _chinaUnitValue(cur['humidity']);
+    final curWindRaw = mapOf(cur['wind']);
+    final curWindKmh = curWindRaw.isEmpty ? null : _chinaUnitValue(curWindRaw['speed']);
 
     // ---- 15 天预报（每日含白天 from / 夜间 to 两组数据） ----
     final dailyRaw = mapOf(json['forecastDaily']);
@@ -550,12 +554,19 @@ class WeatherService {
       final sunset = sr['to'] == null ? null : _chinaWallFromIso(sr['to'].toString(), offset);
       // 与 Breezy 一致：以当前实况的发布日期为第 0 天，逐日顺延。
       final date = today.add(Duration(days: i));
+      final dWind = _toDouble(ws['from']);
+      final dHigh = _toDouble(t['from']);
+      final dLow = _toDouble(t['to']);
       daily.add(DailyPoint(
         date: date,
         weatherCode: chinaWeatherIconToWmo(w['from']?.toString()),
         nightWeatherCode: w['to'] == null ? null : chinaWeatherIconToWmo(w['to'].toString()),
-        tempMax: _toDouble(t['from']),
-        tempMin: _toDouble(t['to']),
+        tempMax: dHigh,
+        tempMin: dLow,
+        // 中国天气逐日预报不含体感温度：按气温 + 当前湿度 + 当日风速估算，
+        // 让「天气情况 / 体感温度」切换能真实体现体感差异（并在详情页注明为估算）。
+        apparentMax: dHigh == null ? null : apparentTemperature(tempC: dHigh, humidity: curHumidity, windKmh: dWind ?? curWindKmh),
+        apparentMin: dLow == null ? null : apparentTemperature(tempC: dLow, humidity: curHumidity, windKmh: dWind ?? curWindKmh),
         sunrise: sunrise,
         sunset: sunset,
         daylightSeconds: (sunrise != null && sunset != null && sunset.isAfter(sunrise))
@@ -602,11 +613,15 @@ class WeatherService {
     for (var i = 0; i < hCount; i++) {
       final time = hBaseHour.add(Duration(hours: i));
       final windItem = mapOf(i < hWind.length ? hWind[i] : null);
+      final hTemp = i < hTemps.length ? _toDouble(hTemps[i]) : null;
+      final hWindSpeed = _toDouble(windItem['speed']);
       hourly.add(HourlyPoint(
         time: time,
-        temp: i < hTemps.length ? _toDouble(hTemps[i]) : null,
+        temp: hTemp,
+        // 中国天气逐小时不含体感温度：按逐小时气温、风速 + 当前湿度估算。
+        apparentTemp: hTemp == null ? null : apparentTemperature(tempC: hTemp, humidity: curHumidity, windKmh: hWindSpeed ?? curWindKmh),
         weatherCode: chinaWeatherIconToWmo(i < hWeather.length ? hWeather[i]?.toString() : null),
-        windSpeed: _toDouble(windItem['speed']),
+        windSpeed: hWindSpeed,
         windDir: _toDouble(windItem['direction']),
         isDay: dayAt(time),
       ));
@@ -617,14 +632,18 @@ class WeatherService {
     if (temp == null) {
       throw WeatherException('中国天气返回的数据格式异常，请稍后重试');
     }
-    final windRaw = mapOf(cur['wind']);
+    final windRaw = curWindRaw;
     final visKm = _chinaUnitValue(cur['visibility']);
 
+    final providerFeels = _chinaUnitValue(cur['feelsLike']);
+    final derivedFeels = apparentTemperature(tempC: temp, humidity: curHumidity, windKmh: curWindKmh);
     final current = CurrentWeather(
       time: pubWall,
       temp: temp,
-      apparentTemp: _chinaUnitValue(cur['feelsLike']) ?? temp,
-      humidity: _chinaUnitValue(cur['humidity']) ?? 0,
+      // 优先使用数据源给出的实况体感温度；若数据源只是把气温原样重复（或缺失），
+      // 则按气温 / 湿度 / 风速估算，确保「体感温度」与实测气温有实际区别。
+      apparentTemp: (providerFeels != null && (providerFeels - temp).abs() >= 0.05) ? providerFeels : derivedFeels,
+      humidity: curHumidity ?? 0,
       weatherCode: chinaWeatherIconToWmo(cur['weather']?.toString()),
       isDay: dayAt(pubWall),
       pressure: _chinaUnitValue(cur['pressure']),

@@ -282,7 +282,7 @@ class _WeatherDetailPageState extends State<WeatherDetailPage> with TickerProvid
           onFeelsLikeChanged: (v) => setState(() => _feelsLike = v),
         ),
       DetailChart.wind => _WindView(key: key, data: widget.data, settings: widget.settings, day: day, dayIndex: index),
-      DetailChart.airQuality => _AirQualityView(key: key, data: widget.data),
+      DetailChart.airQuality => _AirQualityView(key: key, data: widget.data, day: day, dayIndex: index),
       DetailChart.precipitation => _PrecipitationView(key: key, data: widget.data, settings: widget.settings, day: day, dayIndex: index),
       DetailChart.sunMoon => _SunMoonView(key: key, data: widget.data, settings: widget.settings, day: day, dayIndex: index),
       DetailChart.humidity => _HumidityView(key: key, data: widget.data, settings: widget.settings, day: day, dayIndex: index),
@@ -758,8 +758,8 @@ class _ConditionsView extends StatelessWidget {
     final hdd = math.max(0, (18 - avgC)).round();
     final dayProbs = hours.where((h) => h.isDay).map((h) => h.precipProb ?? 0);
     final nightProbs = hours.where((h) => !h.isDay).map((h) => h.precipProb ?? 0);
-    final dayProb = dayProbs.isNotEmpty ? dayProbs.reduce(math.max) : (day.precipProbMax ?? 0);
-    final nightProb = nightProbs.isNotEmpty ? nightProbs.reduce(math.max) : (day.precipProbMax ?? 0);
+    final double? dayProb = dayProbs.isNotEmpty ? dayProbs.reduce(math.max) : day.precipProbMax;
+    final double? nightProb = nightProbs.isNotEmpty ? nightProbs.reduce(math.max) : day.precipProbMax;
 
     return ListView(
       physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
@@ -835,10 +835,23 @@ class _ConditionsView extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 2),
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 240),
-            child: Text(
-              feelsLike ? '体感温度。' : '实际温度。',
+            child: Column(
               key: ValueKey(feelsLike),
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: _kSub),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  feelsLike ? '体感温度。' : '实际温度。',
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: _kSub),
+                ),
+                if (feelsLike)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 3),
+                    child: Text(
+                      '体感温度依据气温、风速与相对湿度估算。',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: _kSub),
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
@@ -937,10 +950,11 @@ class _DayNightBlock extends StatelessWidget {
 class _PrecipProbBlock extends StatelessWidget {
   const _PrecipProbBlock({required this.title, required this.percent});
   final String title;
-  final double percent;
+  final double? percent;
 
   @override
   Widget build(BuildContext context) {
+    final p = percent;
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
       decoration: BoxDecoration(color: _kCard, borderRadius: BorderRadius.circular(22)),
@@ -949,15 +963,21 @@ class _PrecipProbBlock extends StatelessWidget {
         children: [
           Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: _kSub)),
           const SizedBox(height: 4),
-          TweenAnimationBuilder<double>(
-            tween: Tween(begin: 0, end: percent),
-            duration: const Duration(milliseconds: 780),
-            curve: Curves.easeOutCubic,
-            builder: (context, v, _) => Text(
-              '${v.round()}%',
-              style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800, color: _kText, height: 1.1),
+          if (p == null)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 6),
+              child: Text('无可用数据', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: _kText)),
+            )
+          else
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: p),
+              duration: const Duration(milliseconds: 780),
+              curve: Curves.easeOutCubic,
+              builder: (context, v, _) => Text(
+                '${v.round()}%',
+                style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800, color: _kText, height: 1.1),
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -1311,10 +1331,13 @@ class _WindView extends StatelessWidget {
   Widget build(BuildContext context) {
     final hours = _hoursOf(data, day);
     final cur = data.current;
-    final daySpeed = day.windMax ?? cur.windSpeed ?? 0;
-    final nightSpeed = day.windMax ?? cur.windSpeed ?? 0;
-    final dirDeg = day.windDirDominant ?? cur.windDir ?? 0;
-    final dayGust = day.gustMax ?? cur.windGusts ?? daySpeed;
+    final double? daySpeed = day.windMax ?? (dayIndex == 0 ? cur.windSpeed : null);
+    if (daySpeed == null) {
+      return const _NoDataList(title: '风况', message: '所选日期没有可用的风况数据。');
+    }
+    final nightSpeed = day.windMax ?? (dayIndex == 0 ? cur.windSpeed : null) ?? daySpeed;
+    final dirDeg = day.windDirDominant ?? (dayIndex == 0 ? cur.windDir : null) ?? 0;
+    final dayGust = day.gustMax ?? (dayIndex == 0 ? cur.windGusts : null) ?? daySpeed;
     final unit = settings.windUnit;
     final ms = Fmt.convertWind(daySpeed, WindUnit.ms);
     var level = 0;
@@ -1610,8 +1633,10 @@ class _MiniLinePainter extends CustomPainter {
 // -----------------------------------------------------------------------------
 
 class _AirQualityView extends StatefulWidget {
-  const _AirQualityView({super.key, required this.data});
+  const _AirQualityView({super.key, required this.data, required this.day, required this.dayIndex});
   final WeatherData data;
+  final DailyPoint day;
+  final int dayIndex;
 
   @override
   State<_AirQualityView> createState() => _AirQualityViewState();
@@ -1622,33 +1647,50 @@ class _AirQualityViewState extends State<_AirQualityView> {
 
   static const _keys = ['AQI', 'PM2.5', 'PM10', 'O₃', 'NO₂', 'SO₂', 'CO'];
 
-  ({double value, String unit, String name, String desc}) _infoFor(String key, AirQuality air) {
+  ({double? value, String unit, String name, String desc}) _infoFor(String key, AirQuality air) {
     switch (key) {
       case 'AQI':
-        final v = air.usAqi ?? air.cnAqi ?? air.europeanAqi ?? 0;
-        final info = aqiInfo(v);
+        final v = air.usAqi ?? air.cnAqi ?? air.europeanAqi;
+        final info = aqiInfo(v ?? 0);
         return (value: v, unit: '', name: '空气质量指数（AQI）', desc: info.description);
       case 'PM2.5':
-        return (value: air.pm25 ?? 0, unit: 'µg/m³', name: '细颗粒物（PM2.5）', desc: '直径小于等于 2.5 微米的颗粒物，能较长时间悬浮在空气中，对呼吸系统和心血管系统影响较大。');
+        return (value: air.pm25, unit: 'µg/m³', name: '细颗粒物（PM2.5）', desc: '直径小于等于 2.5 微米的颗粒物，能较长时间悬浮在空气中，对呼吸系统和心血管系统影响较大。');
       case 'PM10':
-        return (value: air.pm10 ?? 0, unit: 'µg/m³', name: '可吸入颗粒物（PM10）', desc: '直径小于等于 10 微米的颗粒物，可进入鼻腔和咽喉，长期暴露会影响呼吸健康。');
+        return (value: air.pm10, unit: 'µg/m³', name: '可吸入颗粒物（PM10）', desc: '直径小于等于 10 微米的颗粒物，可进入鼻腔和咽喉，长期暴露会影响呼吸健康。');
       case 'O₃':
-        return (value: air.o3 ?? 0, unit: 'µg/m³', name: '臭氧（O₃）', desc: '近地面的臭氧是一种二次污染物，强氧化性会刺激眼睛和呼吸道，午后光照强时浓度往往更高。');
+        return (value: air.o3, unit: 'µg/m³', name: '臭氧（O₃）', desc: '近地面的臭氧是一种二次污染物，强氧化性会刺激眼睛和呼吸道，午后光照强时浓度往往更高。');
       case 'NO₂':
-        return (value: air.no2 ?? 0, unit: 'µg/m³', name: '二氧化氮（NO₂）', desc: '主要来自机动车尾气和燃烧过程，会刺激呼吸道并参与细颗粒物和臭氧的生成。');
+        return (value: air.no2, unit: 'µg/m³', name: '二氧化氮（NO₂）', desc: '主要来自机动车尾气和燃烧过程，会刺激呼吸道并参与细颗粒物和臭氧的生成。');
       case 'SO₂':
-        return (value: air.so2 ?? 0, unit: 'µg/m³', name: '二氧化硫（SO₂）', desc: '主要来自含硫燃料燃烧，高浓度时会刺激呼吸道和眼睛。');
+        return (value: air.so2, unit: 'µg/m³', name: '二氧化硫（SO₂）', desc: '主要来自含硫燃料燃烧，高浓度时会刺激呼吸道和眼睛。');
       default:
-        return (value: air.co ?? 0, unit: 'mg/m³', name: '一氧化碳（CO）', desc: '含碳燃料不完全燃烧产生的无色无味气体，会降低血液携氧能力。');
+        return (value: air.co, unit: 'mg/m³', name: '一氧化碳（CO）', desc: '含碳燃料不完全燃烧产生的无色无味气体，会降低血液携氧能力。');
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final air = widget.data.air ?? const AirQuality();
-    final aqi = air.usAqi ?? air.cnAqi ?? air.europeanAqi ?? 0;
+    // 中国天气源只提供「当前实况」的 AQI；逐日预报没有空气质量数据。
+    // 因此非今天一律显示「无可用数据」，绝不能拿今天的数值冒充所选日期。
+    final air = widget.dayIndex == 0 ? widget.data.air : null;
+    if (air == null || air.isEmpty) {
+      return _NoDataList(
+        title: '空气质量',
+        message: widget.dayIndex == 0
+            ? '当前没有可用的空气质量数据。'
+            : '所选日期没有可用的空气质量数据。中国天气源只提供当前实况 AQI，不提供逐日空气质量预报。',
+      );
+    }
+    final aqi = air.usAqi ?? air.cnAqi ?? air.europeanAqi;
+    if (aqi == null) {
+      return const _NoDataList(title: '空气质量', message: '当前没有可用的空气质量数据。');
+    }
     final info = aqiInfo(aqi);
     final sel = _infoFor(_selected, air);
+    final bool selHasValue = sel.value != null;
+    final String selValueText = selHasValue
+        ? (_selected == 'AQI' ? sel.value!.round().toString() : sel.value!.toStringAsFixed(sel.value! < 10 ? 1 : 0))
+        : '无可用数据';
 
     return ListView(
       physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
@@ -1675,9 +1717,14 @@ class _AirQualityViewState extends State<_AirQualityView> {
                             child: SlideTransition(position: Tween<Offset>(begin: const Offset(0, 0.25), end: Offset.zero).animate(anim), child: child),
                           ),
                           child: Text(
-                            _selected == 'AQI' ? aqi.round().toString() : sel.value.toStringAsFixed(sel.value < 10 ? 1 : 0),
+                            selValueText,
                             key: ValueKey('$_selected-${sel.value}'),
-                            style: const TextStyle(fontSize: 54, fontWeight: FontWeight.w800, color: _kText, height: 1.02),
+                            style: TextStyle(
+                              fontSize: selHasValue ? 54 : 26,
+                              fontWeight: FontWeight.w800,
+                              color: _kText,
+                              height: 1.02,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 4),
@@ -1692,7 +1739,7 @@ class _AirQualityViewState extends State<_AirQualityView> {
                     width: 104,
                     height: 104,
                     child: TweenAnimationBuilder<double>(
-                      tween: Tween(end: _selected == 'AQI' ? (aqi / 300).clamp(0.0, 1.0) : (sel.value / 200).clamp(0.0, 1.0)),
+                      tween: Tween(end: _selected == 'AQI' ? (aqi / 300).clamp(0.0, 1.0) : ((sel.value ?? 0) / 200).clamp(0.0, 1.0)),
                       duration: const Duration(milliseconds: 650),
                       curve: Curves.easeOutCubic,
                       builder: (context, t, _) => CustomPaint(
@@ -1729,7 +1776,7 @@ class _AirQualityViewState extends State<_AirQualityView> {
                 child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 260),
                   child: Text(
-                    '${sel.name}：${sel.value.toStringAsFixed(sel.value < 10 && _selected != 'AQI' ? 1 : 0)} ${sel.unit}\n${sel.desc}',
+                    selHasValue ? '${sel.name}：${sel.value!.toStringAsFixed(sel.value! < 10 && _selected != 'AQI' ? 1 : 0)} ${sel.unit}\n${sel.desc}' : '${sel.name}：无可用数据\n${sel.desc}',
                     key: ValueKey('desc-$_selected'),
                     style: const TextStyle(fontSize: 14.5, height: 1.5, color: _kSub, fontWeight: FontWeight.w500),
                   ),
@@ -1798,6 +1845,45 @@ class _AirQualityViewState extends State<_AirQualityView> {
                     ],
                   ),
                 ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+
+/// 详情页统一「无可用数据」占位：不显示任何编造的 0 / 默认值。
+class _NoDataList extends StatelessWidget {
+  const _NoDataList({required this.title, required this.message});
+  final String title;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 140),
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 44),
+          decoration: BoxDecoration(color: _kCard, borderRadius: BorderRadius.circular(28)),
+          child: Column(
+            children: [
+              const Icon(Icons.cloud_off_rounded, size: 40, color: _kSub),
+              const SizedBox(height: 14),
+              const Text('无可用数据', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: _kText)),
+              const SizedBox(height: 8),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 14, height: 1.55, color: _kSub, fontWeight: FontWeight.w500),
+              ),
+              if (title.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(title, style: const TextStyle(fontSize: 13, color: _kSub)),
+              ],
             ],
           ),
         ),
@@ -1899,14 +1985,23 @@ class _PrecipitationView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hours = _hoursOf(data, day);
-    final dayHours = hours.where((h) => h.isDay);
-    final nightHours = hours.where((h) => !h.isDay);
-    final dayProb = dayHours.isNotEmpty ? dayHours.map((h) => h.precipProb ?? 0).reduce(math.max) : (day.precipProbMax ?? 0);
-    final nightProb = nightHours.isNotEmpty ? nightHours.map((h) => h.precipProb ?? 0).reduce(math.max) : (day.precipProbMax ?? 0);
-    final total = day.precipSum ?? hours.fold<double>(0, (a, h) => a + (h.precip ?? 0));
-    final rain = day.rainSum ?? total;
-    final snow = day.snowfallSum ?? 0;
-    final precipHours = day.precipHours ?? hours.where((h) => (h.precip ?? 0) > 0.05).length.toDouble();
+    final dayHours = hours.where((h) => h.isDay).toList();
+    final nightHours = hours.where((h) => !h.isDay).toList();
+    final dayProbs = dayHours.where((h) => h.precipProb != null).map((h) => h.precipProb!).toList();
+    final nightProbs = nightHours.where((h) => h.precipProb != null).map((h) => h.precipProb!).toList();
+    final double? dayProb = dayProbs.isNotEmpty ? dayProbs.reduce(math.max) : day.precipProbMax;
+    final double? nightProb = nightProbs.isNotEmpty ? nightProbs.reduce(math.max) : day.precipProbMax;
+    final hoursWithPrecip = hours.where((h) => h.precip != null).toList();
+    final double? total = day.precipSum ??
+        (hoursWithPrecip.isNotEmpty
+            ? hoursWithPrecip.fold<double>(0, (a, h) => a + h.precip!)
+            : null);
+    final double? rain = day.rainSum ?? total;
+    final double? snow = day.snowfallSum;
+    final double? precipHours = day.precipHours ??
+        (hoursWithPrecip.isNotEmpty
+            ? hoursWithPrecip.where((h) => h.precip! > 0.05).length.toDouble()
+            : null);
 
     return ListView(
       physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
@@ -1923,18 +2018,26 @@ class _PrecipitationView extends StatelessWidget {
                   children: [
                     const Text('总降水量', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: _kSub)),
                     const SizedBox(height: 4),
-                    TweenAnimationBuilder<double>(
-                      tween: Tween(begin: 0, end: total),
-                      duration: const Duration(milliseconds: 800),
-                      curve: Curves.easeOutCubic,
-                      builder: (context, v, _) => Text(
-                        '${v.toStringAsFixed(v < 10 ? 1 : 0)} mm',
-                        style: const TextStyle(fontSize: 44, fontWeight: FontWeight.w800, color: _kText, height: 1.05),
+                    if (total == null)
+                      const Text(
+                        '无可用数据',
+                        style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: _kText, height: 1.35),
+                      )
+                    else
+                      TweenAnimationBuilder<double>(
+                        tween: Tween(begin: 0, end: total),
+                        duration: const Duration(milliseconds: 800),
+                        curve: Curves.easeOutCubic,
+                        builder: (context, v, _) => Text(
+                          '${v.toStringAsFixed(v < 10 ? 1 : 0)} mm',
+                          style: const TextStyle(fontSize: 44, fontWeight: FontWeight.w800, color: _kText, height: 1.05),
+                        ),
                       ),
-                    ),
                     const SizedBox(height: 4),
                     Text(
-                      total <= 0.01 ? '预计无明显降水' : '预计有降水，出门记得带伞',
+                      total == null
+                          ? '所选日期没有可用的降水量数据。'
+                          : (total <= 0.01 ? '预计无明显降水' : '预计有降水，出门记得带伞'),
                       style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: _kSub),
                     ),
                   ],
@@ -1945,8 +2048,8 @@ class _PrecipitationView extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 14),
-        if (hours.isEmpty)
-          const _UnavailableHint()
+        if (hoursWithPrecip.isEmpty)
+          const _UnavailableHint(text: '无可用的小时降水量数据。')
         else
           Container(
             padding: const EdgeInsets.fromLTRB(10, 18, 10, 8),
@@ -1956,9 +2059,9 @@ class _PrecipitationView extends StatelessWidget {
               width: double.infinity,
               child: CustomPaint(
                 painter: _PrecipBarsPainter(
-                  values: hours.map((h) => h.precip ?? 0).toList(),
-                  probs: hours.map((h) => h.precipProb ?? 0).toList(),
-                  labels: hours.map((h) => Fmt.hourLabel(h.time, true)).toList(),
+                  values: hoursWithPrecip.map((h) => h.precip!).toList(),
+                  probs: hoursWithPrecip.map((h) => h.precipProb ?? 0).toList(),
+                  labels: hoursWithPrecip.map((h) => Fmt.hourLabel(h.time, true)).toList(),
                 ),
               ),
             ),
@@ -1977,10 +2080,16 @@ class _PrecipitationView extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
           child: Column(
             children: [
-              _DetailRow(label: '降雨量', value: '${rain.toStringAsFixed(1)} mm'),
-              _DetailRow(label: '降雪量', value: '${snow.toStringAsFixed(1)} cm'),
-              _DetailRow(label: '降水时长', value: '${precipHours.toStringAsFixed(precipHours % 1 == 0 ? 0 : 1)} 小时'),
-              _DetailRow(label: '最大概率', value: '${math.max(dayProb, nightProb).round()}%', last: true),
+              _DetailRow(label: '降雨量', value: rain == null ? '无可用数据' : '${rain.toStringAsFixed(1)} mm'),
+              _DetailRow(label: '降雪量', value: snow == null ? '无可用数据' : '${snow.toStringAsFixed(1)} cm'),
+              _DetailRow(label: '降水时长', value: precipHours == null ? '无可用数据' : '${precipHours.toStringAsFixed(precipHours % 1 == 0 ? 0 : 1)} 小时'),
+              _DetailRow(
+                label: '最大概率',
+                value: (dayProb == null && nightProb == null)
+                    ? '无可用数据'
+                    : '${math.max(dayProb ?? 0, nightProb ?? 0).round()}%',
+                last: true,
+              ),
             ],
           ),
         ),
@@ -2076,16 +2185,21 @@ class _SunMoonView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final astro = astroInfoFor(data, day);
+    if (astro.sunrise == null || astro.sunset == null) {
+      return const _NoDataList(title: '太阳与月亮', message: '所选日期没有可用的日出日落数据。');
+    }
     final now = DateTime.now();
+    final sr = astro.sunrise!;
+    final ss = astro.sunset!;
     double sunProgress;
-    if (now.isBefore(astro.sunrise)) {
+    if (now.isBefore(sr)) {
       sunProgress = 0.03;
-    } else if (now.isAfter(astro.sunset)) {
+    } else if (now.isAfter(ss)) {
       sunProgress = 0.97;
     } else {
-      sunProgress = now.difference(astro.sunrise).inSeconds / math.max(1, astro.sunset.difference(astro.sunrise).inSeconds);
+      sunProgress = now.difference(sr).inSeconds / math.max(1, ss.difference(sr).inSeconds);
     }
-    final moonProgress = ((astro.phaseFraction * 24 + astro.sunrise.hour + astro.sunrise.minute / 60 - now.hour - now.minute / 60) / 12).clamp(0.05, 0.95);
+    final moonProgress = ((astro.phaseFraction * 24 + sr.hour + sr.minute / 60 - now.hour - now.minute / 60) / 12).clamp(0.05, 0.95);
 
     return ListView(
       physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
@@ -2117,14 +2231,16 @@ class _SunMoonView extends StatelessWidget {
                 icon: Icons.wb_sunny_rounded,
                 iconColor: const Color(0xFFFFC95C),
                 title: '太阳',
-                subtitle: '${_clockText(astro.sunrise)} ↑   ${_clockText(astro.sunset)} ↓',
+                subtitle: '${_clockText(sr)} ↑   ${_clockText(ss)} ↓',
                 trailing: astro.daylightText,
               ),
               _AstroRow(
                 icon: Icons.dark_mode_rounded,
                 iconColor: const Color(0xFFB7C9DC),
                 title: '月亮',
-                subtitle: '${_clockText(astro.moonrise)} ↑   ${_clockText(astro.moonset)} ↓',
+                subtitle: astro.moonrise == null || astro.moonset == null
+                    ? '无可用数据'
+                    : '${_clockText(astro.moonrise!)} ↑   ${_clockText(astro.moonset!)} ↓',
                 trailing: astro.phaseName,
                 trailingWidget: Padding(
                   padding: const EdgeInsets.only(left: 8),
@@ -2135,7 +2251,9 @@ class _SunMoonView extends StatelessWidget {
                 icon: Icons.nightlight_round,
                 iconColor: const Color(0xFFB7C9DC),
                 title: '月升月落',
-                subtitle: '${_clockText(astro.moonrise)} ↑   ${_clockText(astro.moonset)} ↓',
+                subtitle: astro.moonrise == null || astro.moonset == null
+                    ? '无可用数据'
+                    : '${_clockText(astro.moonrise!)} ↑   ${_clockText(astro.moonset!)} ↓',
                 trailing: '近似值',
               ),
               _AstroRow(
@@ -2335,7 +2453,10 @@ class _HumidityView extends StatelessWidget {
     final dewC = cur.dewPoint ?? dewPointApprox(cur.temp, cur.humidity);
     final hours = _hoursOf(data, day);
     final humVals = hours.where((h) => h.humidity != null).map((h) => h.humidity!).toList();
-    final dewVals = hours.map((h) => h.dewPoint ?? dewPointApprox(h.temp, h.humidity) ?? cur.temp).toList();
+    final dewVals = hours
+        .where((h) => h.dewPoint != null || dewPointApprox(h.temp, h.humidity) != null)
+        .map((h) => h.dewPoint ?? dewPointApprox(h.temp, h.humidity)!)
+        .toList();
 
     return ListView(
       physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
@@ -2423,15 +2544,15 @@ class _HumidityView extends StatelessWidget {
           ],
         ),
         const _SectionHeading('逐小时湿度'),
-        if (hours.isEmpty)
-          const _UnavailableHint()
+        if (humVals.isEmpty)
+          const _UnavailableHint(text: '无可用的小时湿度数据。')
         else
           Container(
             padding: const EdgeInsets.fromLTRB(10, 14, 10, 8),
             decoration: BoxDecoration(color: _kCard, borderRadius: BorderRadius.circular(24)),
             child: _MiniLineChart(
-              values: humVals.length == hours.length ? humVals : List.filled(hours.length, hum),
-              labels: hours.map((h) => _clockText(h.time)).toList(),
+              values: humVals,
+              labels: hours.where((h) => h.humidity != null).map((h) => _clockText(h.time)).toList(),
               color: const Color(0xFF8B82E0),
             ),
           ),
@@ -2442,7 +2563,10 @@ class _HumidityView extends StatelessWidget {
             decoration: BoxDecoration(color: _kCard, borderRadius: BorderRadius.circular(24)),
             child: _MiniLineChart(
               values: dewVals.map((v) => Fmt.convertTemp(v, settings.tempUnit)).toList(),
-              labels: hours.map((h) => _clockText(h.time)).toList(),
+              labels: hours
+                  .where((h) => h.dewPoint != null || dewPointApprox(h.temp, h.humidity) != null)
+                  .map((h) => _clockText(h.time))
+                  .toList(),
               color: const Color(0xFF6FBFD8),
             ),
           ),
@@ -2465,7 +2589,13 @@ class _PressureView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = data.current.pressure ?? 1013.25;
+    final p = dayIndex == 0 ? data.current.pressure : null;
+    if (p == null) {
+      return _NoDataList(
+        title: '气压',
+        message: dayIndex == 0 ? '当前没有可用的气压数据。' : '所选日期没有可用的气压数据。中国天气源只提供当前实况气压，不提供逐日气压预报。',
+      );
+    }
     final converted = Fmt.pressure(p, settings.pressureUnit).split(' ');
     final frac = ((p - 950) / 100).clamp(0.0, 1.0);
     final hours = _hoursOf(data, day);
@@ -2585,7 +2715,14 @@ class _UvView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final uv = data.current.uvIndex ?? 0;
+    final hasCurrent = dayIndex == 0 && data.current.uvIndex != null;
+    final double? uv = hasCurrent ? data.current.uvIndex : day.uvMax;
+    if (uv == null) {
+      return _NoDataList(
+        title: '紫外线指数',
+        message: dayIndex == 0 ? '当前没有可用的紫外线指数数据。' : '所选日期没有可用的紫外线数据。中国天气源只提供当前实况紫外线指数，不提供逐日预报。',
+      );
+    }
     final lvl = WeatherUtils.uvLevel(uv);
     final idx = uv < 3 ? 0 : (uv < 6 ? 1 : (uv < 8 ? 2 : (uv < 11 ? 3 : 4)));
     final hours = _hoursOf(data, day);
@@ -2600,12 +2737,12 @@ class _UvView extends StatelessWidget {
           decoration: BoxDecoration(color: _kCard, borderRadius: BorderRadius.circular(28)),
           child: Column(
             children: [
-              const Row(
+              Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.wb_sunny_outlined, size: 21, color: _kText),
-                  SizedBox(width: 7),
-                  Text('当前紫外线指数', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: _kText)),
+                  const Icon(Icons.wb_sunny_outlined, size: 21, color: _kText),
+                  const SizedBox(width: 7),
+                  Text(hasCurrent ? '当前紫外线指数' : '当日紫外线最高', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: _kText)),
                 ],
               ),
               const SizedBox(height: 10),
@@ -2634,26 +2771,26 @@ class _UvView extends StatelessWidget {
             ],
           ),
         ),
-        if (day.uvMax != null || uvVals.isNotEmpty) ...[
+        if (hasCurrent && day.uvMax != null) ...[
           const SizedBox(height: 14),
           Row(
             children: [
-              Expanded(child: _MetricStat(label: '今日最高', value: '${(day.uvMax ?? uv).toStringAsFixed(1)}', caption: WeatherUtils.uvLevel(day.uvMax ?? uv).$1)),
+              Expanded(child: _MetricStat(label: '今日最高', value: day.uvMax!.toStringAsFixed(1), caption: WeatherUtils.uvLevel(day.uvMax!).$1)),
               const SizedBox(width: 12),
               Expanded(child: _MetricStat(label: '当前', value: uv.toStringAsFixed(1), caption: '紫外线指数 UVI')),
             ],
           ),
         ],
         const SizedBox(height: 14),
-        if (hours.isEmpty)
-          const _UnavailableHint()
+        if (uvVals.isEmpty)
+          const _UnavailableHint(text: '无可用的小时紫外线数据。')
         else
           Container(
             padding: const EdgeInsets.fromLTRB(10, 14, 10, 8),
             decoration: BoxDecoration(color: _kCard, borderRadius: BorderRadius.circular(24)),
             child: _MiniLineChart(
-              values: uvVals.length == hours.length ? uvVals : List.filled(hours.length, uv),
-              labels: hours.map((h) => _clockText(h.time)).toList(),
+              values: uvVals,
+              labels: hours.where((h) => h.uvIndex != null).map((h) => _clockText(h.time)).toList(),
               color: const Color(0xFFF2A31B),
             ),
           ),

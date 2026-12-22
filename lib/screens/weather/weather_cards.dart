@@ -1342,7 +1342,15 @@ class _AirMetricCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final aqi = data.air?.usAqi ?? data.air?.cnAqi ?? 0;
+    final double? aqi = data.air?.usAqi ?? data.air?.cnAqi;
+    if (aqi == null) {
+      return _MetricCardFrame(
+        onTap: onTap,
+        circle: true,
+        background: _kMetricBg,
+        child: const _CircleNoData(title: '空气质量', icon: Icons.apps_rounded),
+      );
+    }
     final info = aqiInfo(aqi);
     final frac = (aqi / 300).clamp(0.0, 1.0);
     return _MetricCardFrame(
@@ -1389,6 +1397,46 @@ class _AirMetricCard extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+}
+
+/// 圆形指标卡片的「无可用数据」占位（不编造 0 / 默认值）。
+class _CircleNoData extends StatelessWidget {
+  const _CircleNoData({required this.title, required this.icon});
+  final String title;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        CustomPaint(painter: _RingGaugePainter(progress: 0, color: _kMetricSub, stroke: 8, startDeg: -215, sweepDeg: 250)),
+        Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 18, color: _kMetricFg),
+                    const SizedBox(width: 5),
+                    Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: _kMetricFg)),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('无可用数据', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: _kMetricSub)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1605,7 +1653,15 @@ class _PressureMetricCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = data.current.pressure ?? 1013.25;
+    final p = data.current.pressure;
+    if (p == null) {
+      return _MetricCardFrame(
+        onTap: onTap,
+        circle: true,
+        background: _kMetricBg,
+        child: const _CircleNoData(title: '气压', icon: Icons.speed_rounded),
+      );
+    }
     final frac = ((p - 950) / 100).clamp(0.0, 1.0);
     final converted = Fmt.pressure(p, settings.pressureUnit);
     final parts = converted.split(' ');
@@ -1674,7 +1730,32 @@ class _UvMetricCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final uv = data.current.uvIndex ?? 0;
+    final uv = data.current.uvIndex;
+    if (uv == null) {
+      return PressableScale(
+        onTap: onTap,
+        scale: 0.95,
+        child: CustomPaint(
+          painter: _FlowerPainter(),
+          child: const Padding(
+            padding: EdgeInsets.fromLTRB(26, 34, 26, 34),
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _UvTitle(),
+                  SizedBox(height: 14),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('无可用数据', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: _kMetricSub)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final lvl = WeatherUtils.uvLevel(uv);
     return PressableScale(
       onTap: onTap,
@@ -1682,17 +1763,11 @@ class _UvMetricCard extends StatelessWidget {
       child: CustomPaint(
         painter: _FlowerPainter(),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
+          padding: const EdgeInsets.fromLTRB(28, 30, 28, 28),
           child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.wb_sunny_outlined, size: 18, color: _kMetricFg),
-                  SizedBox(width: 5),
-                  Text('紫外线指数', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: _kMetricFg)),
-                ],
-              ),
+              const _UvTitle(),
               const SizedBox(height: 2),
               TweenAnimationBuilder<double>(
                 tween: Tween(end: uv),
@@ -1700,17 +1775,18 @@ class _UvMetricCard extends StatelessWidget {
                 curve: Curves.easeOutCubic,
                 builder: (context, v, _) => Text(
                   v.round().toString(),
-                  style: const TextStyle(fontSize: 40, height: 1.02, fontWeight: FontWeight.w800, color: _kMetricFg),
+                  style: const TextStyle(fontSize: 38, height: 1.04, fontWeight: FontWeight.w800, color: _kMetricFg),
                 ),
               ),
               Text(
                 lvl.$1,
-                style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: _kMetricFg),
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: _kMetricFg),
               ),
-              const Spacer(),
-              CustomPaint(
-                size: const Size(double.infinity, 18),
-                painter: _UvDotsPainter(uv: uv),
+              const SizedBox(height: 4),
+              SizedBox(
+                width: 112,
+                height: 20,
+                child: CustomPaint(painter: _UvDotsPainter(uv: uv)),
               ),
             ],
           ),
@@ -1720,17 +1796,36 @@ class _UvMetricCard extends StatelessWidget {
   }
 }
 
+class _UvTitle extends StatelessWidget {
+  const _UvTitle();
+  @override
+  Widget build(BuildContext context) {
+    return const FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.wb_sunny_outlined, size: 16, color: _kMetricFg),
+          SizedBox(width: 4),
+          Text('紫外线指数', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: _kMetricFg)),
+        ],
+      ),
+    );
+  }
+}
+
 class _FlowerPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final c = Offset(size.width / 2, size.height / 2);
-    final r = size.shortestSide / 2;
+    final r = size.shortestSide / 2 * 0.99;
     final path = Path();
     const lobes = 12;
-    const steps = 120;
+    const steps = 180;
     for (var i = 0; i <= steps; i++) {
       final a = i / steps * math.pi * 2;
-      final rr = r * (0.9 + 0.075 * math.cos(a * lobes));
+      // 圆润的花瓣轮廓：在 0.86r ~ 0.94r 之间平滑起伏，保证文字和圆点都落在形状内。
+      final rr = r * (0.90 + 0.04 * math.cos(a * lobes));
       final p = Offset(c.dx + math.cos(a) * rr, c.dy + math.sin(a) * rr);
       if (i == 0) {
         path.moveTo(p.dx, p.dy);
@@ -1768,18 +1863,18 @@ class _UvDotsPainter extends CustomPainter {
       Color(0xFFB52BC4),
       Color(0xFF7A4CD6),
     ];
-    final cx = size.width / 2;
-    final cy = size.height / 2 + 2;
-    final radius = size.width * 0.42;
     final activeIdx = uv < 3 ? 0 : (uv < 6 ? 1 : (uv < 8 ? 2 : (uv < 11 ? 3 : 4)));
-    for (var i = 0; i < 7; i++) {
-      final a = math.pi * (1.02 - i * 0.17);
-      final p = Offset(cx + math.cos(a) * radius, cy - math.sin(a) * radius * 0.42);
+    const n = 7;
+    final step = size.width / (n + 1);
+    for (var i = 0; i < n; i++) {
+      final t = (i + 1) / (n + 1);
+      final x = step * (i + 1);
+      // 轻微向下弯的弧线，所有点都在卡片内部。
+      final y = 5 + math.sin(math.pi * t) * 10;
+      final p = Offset(x, y);
       final active = i == activeIdx;
-      if (active) {
-        canvas.drawCircle(p, 8, Paint()..color = colors[i].withValues(alpha: 0.28));
-      }
-      canvas.drawCircle(p, active ? 5.6 : 4.2, Paint()..color = colors[i].withValues(alpha: active ? 1 : 0.32));
+      if (active) canvas.drawCircle(p, 8, Paint()..color = colors[i].withValues(alpha: 0.28));
+      canvas.drawCircle(p, active ? 5.4 : 4.0, Paint()..color = colors[i].withValues(alpha: active ? 1 : 0.34));
     }
   }
 
@@ -1796,14 +1891,24 @@ class _SunMetricCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final sr = astro.sunrise;
+    final ss = astro.sunset;
+    if (sr == null || ss == null) {
+      return _MetricCardFrame(
+        onTap: onTap,
+        radius: 30,
+        background: _kMetricBg,
+        child: const _RectNoData(title: '太阳', icon: Icons.wb_sunny_outlined),
+      );
+    }
     final now = DateTime.now();
     double progress;
-    if (now.isBefore(astro.sunrise)) {
+    if (now.isBefore(sr)) {
       progress = 0.04;
-    } else if (now.isAfter(astro.sunset)) {
+    } else if (now.isAfter(ss)) {
       progress = 0.96;
     } else {
-      progress = now.difference(astro.sunrise).inSeconds / astro.sunset.difference(astro.sunrise).inSeconds;
+      progress = now.difference(sr).inSeconds / ss.difference(sr).inSeconds;
     }
     return _MetricCardFrame(
       onTap: onTap,
@@ -1835,12 +1940,46 @@ class _SunMetricCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(Fmt.clock(astro.sunrise, true), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: _kMetricFg)),
-                Text(Fmt.clock(astro.sunset, true), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: _kMetricFg)),
+                Text(Fmt.clock(sr, true), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: _kMetricFg)),
+                Text(Fmt.clock(ss, true), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: _kMetricFg)),
               ],
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// 矩形指标卡片的「无可用数据」占位。
+class _RectNoData extends StatelessWidget {
+  const _RectNoData({required this.title, required this.icon});
+  final String title;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 19, color: _kMetricFg),
+              const SizedBox(width: 6),
+              Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: _kMetricFg)),
+            ],
+          ),
+          const Expanded(
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('无可用数据', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: _kMetricSub)),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1855,9 +1994,17 @@ class _MoonMetricCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
     final rise = astro.moonrise;
     final set = astro.moonset;
+    if (rise == null || set == null) {
+      return _MetricCardFrame(
+        onTap: onTap,
+        radius: 30,
+        background: _kMetricBg,
+        child: const _RectNoData(title: '月亮', icon: Icons.nightlight_outlined),
+      );
+    }
+    final now = DateTime.now();
     double progress;
     if (now.isBefore(rise)) {
       progress = 0.08;
@@ -1937,11 +2084,11 @@ class _SunMoonCardPainter extends CustomPainter {
     for (double x = 4; x < w; x += 8) {
       canvas.drawLine(Offset(x, baseY), Offset(x + 4, baseY), dash);
     }
-    // 弧线（从左到右的上半圆）
+    // 弧线（从左到右的上半圆；Flutter 角度顺时针为正，π→2π 才是地平线以上的拱形）
     canvas.drawArc(
       rect,
       math.pi,
-      -math.pi,
+      math.pi,
       false,
       Paint()
         ..style = PaintingStyle.stroke
@@ -1954,7 +2101,7 @@ class _SunMoonCardPainter extends CustomPainter {
         ).createShader(rect),
     );
     // 弧下淡淡填充
-    final fill = Path()..arcTo(rect, math.pi, -math.pi, false)..close();
+    final fill = Path()..arcTo(rect, math.pi, math.pi, false)..close();
     canvas.drawPath(
       fill,
       Paint()

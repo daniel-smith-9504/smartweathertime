@@ -122,7 +122,12 @@ class HourlyPoint {
     this.visibility,
     this.windSpeed,
     this.windDir,
+    this.windGusts,
     this.uvIndex,
+    this.pressure,
+    this.rain,
+    this.showers,
+    this.snowfall,
     this.isDay = true,
   });
 
@@ -139,7 +144,14 @@ class HourlyPoint {
   final double? visibility;
   final double? windSpeed;
   final double? windDir;
+  final double? windGusts;
   final double? uvIndex;
+  final double? pressure;
+
+  /// 以下降水分量与 Breezy / Open-Meteo 逐小时字段对齐（mm）：降雨、阵雨、降雪（cm）。
+  final double? rain;
+  final double? showers;
+  final double? snowfall;
   final bool isDay;
 
   WeatherKind get kind => weatherKindFor(weatherCode, isDay: isDay);
@@ -158,7 +170,12 @@ class HourlyPoint {
         'visibility': visibility,
         'windSpeed': windSpeed,
         'windDir': windDir,
+        'windGusts': windGusts,
         'uvIndex': uvIndex,
+        'pressure': pressure,
+        'rain': rain,
+        'showers': showers,
+        'snowfall': snowfall,
         'isDay': isDay,
       };
 
@@ -175,7 +192,12 @@ class HourlyPoint {
         visibility: _toDouble(j['visibility']),
         windSpeed: _toDouble(j['windSpeed']),
         windDir: _toDouble(j['windDir']),
+        windGusts: _toDouble(j['windGusts']),
         uvIndex: _toDouble(j['uvIndex']),
+        pressure: _toDouble(j['pressure']),
+        rain: _toDouble(j['rain']),
+        showers: _toDouble(j['showers']),
+        snowfall: _toDouble(j['snowfall']),
         isDay: j['isDay'] as bool? ?? true,
       );
 }
@@ -201,6 +223,22 @@ class DailyPoint {
     this.windMax,
     this.gustMax,
     this.windDirDominant,
+    this.sunshineSeconds,
+    this.humidityAvg,
+    this.humidityMax,
+    this.humidityMin,
+    this.dewPointAvg,
+    this.dewPointMax,
+    this.dewPointMin,
+    this.pressureAvg,
+    this.pressureMax,
+    this.pressureMin,
+    this.cloudCoverAvg,
+    this.cloudCoverMax,
+    this.cloudCoverMin,
+    this.visibilityAvg,
+    this.visibilityMax,
+    this.visibilityMin,
   });
 
   /// 当地日期（当天 00:00）。
@@ -225,6 +263,24 @@ class DailyPoint {
   final double? windMax;
   final double? gustMax;
   final double? windDirDominant;
+
+  /// 日照时长（秒）与逐日均值 / 最高 / 最低指标，对齐 Breezy 的 Daily* 模型。
+  final double? sunshineSeconds;
+  final double? humidityAvg;
+  final double? humidityMax;
+  final double? humidityMin;
+  final double? dewPointAvg;
+  final double? dewPointMax;
+  final double? dewPointMin;
+  final double? pressureAvg;
+  final double? pressureMax;
+  final double? pressureMin;
+  final double? cloudCoverAvg;
+  final double? cloudCoverMax;
+  final double? cloudCoverMin;
+  final double? visibilityAvg;
+  final double? visibilityMax;
+  final double? visibilityMin;
 
   WeatherKind get kind => weatherKindFor(weatherCode);
   String get label => weatherCodeLabel(weatherCode);
@@ -254,6 +310,22 @@ class DailyPoint {
         'windMax': windMax,
         'gustMax': gustMax,
         'windDirDominant': windDirDominant,
+        'sunshineSeconds': sunshineSeconds,
+        'humidityAvg': humidityAvg,
+        'humidityMax': humidityMax,
+        'humidityMin': humidityMin,
+        'dewPointAvg': dewPointAvg,
+        'dewPointMax': dewPointMax,
+        'dewPointMin': dewPointMin,
+        'pressureAvg': pressureAvg,
+        'pressureMax': pressureMax,
+        'pressureMin': pressureMin,
+        'cloudCoverAvg': cloudCoverAvg,
+        'cloudCoverMax': cloudCoverMax,
+        'cloudCoverMin': cloudCoverMin,
+        'visibilityAvg': visibilityAvg,
+        'visibilityMax': visibilityMax,
+        'visibilityMin': visibilityMin,
       };
 
   factory DailyPoint.fromJson(Map<String, dynamic> j) => DailyPoint(
@@ -276,6 +348,22 @@ class DailyPoint {
         windMax: _toDouble(j['windMax']),
         gustMax: _toDouble(j['gustMax']),
         windDirDominant: _toDouble(j['windDirDominant']),
+        sunshineSeconds: _toDouble(j['sunshineSeconds']),
+        humidityAvg: _toDouble(j['humidityAvg']),
+        humidityMax: _toDouble(j['humidityMax']),
+        humidityMin: _toDouble(j['humidityMin']),
+        dewPointAvg: _toDouble(j['dewPointAvg']),
+        dewPointMax: _toDouble(j['dewPointMax']),
+        dewPointMin: _toDouble(j['dewPointMin']),
+        pressureAvg: _toDouble(j['pressureAvg']),
+        pressureMax: _toDouble(j['pressureMax']),
+        pressureMin: _toDouble(j['pressureMin']),
+        cloudCoverAvg: _toDouble(j['cloudCoverAvg']),
+        cloudCoverMax: _toDouble(j['cloudCoverMax']),
+        cloudCoverMin: _toDouble(j['cloudCoverMin']),
+        visibilityAvg: _toDouble(j['visibilityAvg']),
+        visibilityMax: _toDouble(j['visibilityMax']),
+        visibilityMin: _toDouble(j['visibilityMin']),
       );
 }
 
@@ -320,6 +408,8 @@ class AirQuality {
 
   bool get isEmpty => usAqi == null && cnAqi == null && europeanAqi == null && pm25 == null && pm10 == null;
 
+  bool get hasPollen => pollen != null && pollen!.values.any((v) => v != null);
+
   Map<String, dynamic> toJson() => {
         'usAqi': usAqi,
         'cnAqi': cnAqi,
@@ -344,6 +434,82 @@ class AirQuality {
         so2: _toDouble(j['so2']),
         o3: _toDouble(j['o3']),
         pollen: (j['pollen'] as Map?)?.map((k, v) => MapEntry(k as String, _toDouble(v))),
+      );
+}
+
+
+/// 逐小时空气质量（Open-Meteo 空气质量接口支持逐小时污染物与花粉预报）。
+class AirHourlyPoint {
+  const AirHourlyPoint({required this.time, required this.air});
+  final DateTime time;
+  final AirQuality air;
+
+  Map<String, dynamic> toJson() => {'time': time.toIso8601String(), 'air': air.toJson()};
+
+  factory AirHourlyPoint.fromJson(Map<String, dynamic> j) => AirHourlyPoint(
+        time: DateTime.parse(j['time'] as String),
+        air: AirQuality.fromJson(j['air'] as Map<String, dynamic>),
+      );
+}
+
+/// 单日花粉浓度（每项取当日逐小时最大值，与 Breezy 的 getDailyPollenFromHourlyList 一致）。
+class DailyPollen {
+  const DailyPollen({required this.date, required this.values});
+  final DateTime date;
+  final Map<String, double?> values;
+
+  bool get isValid => values.values.any((v) => v != null);
+  double? operator [](String key) => values[key];
+}
+
+/// 天气预警（对应 Breezy 的 Alert；中国天气源提供，Open-Meteo 不提供）。
+class WeatherAlert {
+  const WeatherAlert({
+    required this.alertId,
+    required this.headline,
+    required this.color,
+    this.startDate,
+    this.endDate,
+    this.description,
+    this.instruction,
+    this.source,
+    this.severity = 'unknown',
+  });
+
+  final String alertId;
+  final String headline;
+  final int color;
+  final DateTime? startDate;
+  final DateTime? endDate;
+  final String? description;
+  final String? instruction;
+  final String? source;
+
+  /// extreme / severe / moderate / minor / unknown。
+  final String severity;
+
+  Map<String, dynamic> toJson() => {
+        'alertId': alertId,
+        'headline': headline,
+        'color': color,
+        'startDate': startDate?.toIso8601String(),
+        'endDate': endDate?.toIso8601String(),
+        'description': description,
+        'instruction': instruction,
+        'source': source,
+        'severity': severity,
+      };
+
+  factory WeatherAlert.fromJson(Map<String, dynamic> j) => WeatherAlert(
+        alertId: j['alertId']?.toString() ?? '',
+        headline: j['headline']?.toString() ?? '天气预警',
+        color: _toInt(j['color']) ?? 0xFF82A8DF,
+        startDate: j['startDate'] == null ? null : DateTime.tryParse(j['startDate'].toString()),
+        endDate: j['endDate'] == null ? null : DateTime.tryParse(j['endDate'].toString()),
+        description: j['description']?.toString(),
+        instruction: j['instruction']?.toString(),
+        source: j['source']?.toString(),
+        severity: j['severity']?.toString() ?? 'unknown',
       );
 }
 
@@ -432,6 +598,8 @@ class WeatherData {
     required this.daily,
     this.minutely = const [],
     this.air,
+    this.airHourly = const [],
+    this.alerts = const [],
   });
 
   final DateTime fetchedAt;
@@ -443,7 +611,13 @@ class WeatherData {
   final List<MinutelyPoint> minutely;
   final AirQuality? air;
 
-  WeatherData copyWith({AirQuality? air}) => WeatherData(
+  /// 逐小时空气质量与花粉（Open-Meteo 提供；中国天气源为空）。
+  final List<AirHourlyPoint> airHourly;
+
+  /// 天气预警（中国天气源提供；Open-Meteo 为空）。
+  final List<WeatherAlert> alerts;
+
+  WeatherData copyWith({AirQuality? air, List<AirHourlyPoint>? airHourly, List<WeatherAlert>? alerts}) => WeatherData(
         fetchedAt: fetchedAt,
         timezone: timezone,
         utcOffsetSeconds: utcOffsetSeconds,
@@ -452,7 +626,63 @@ class WeatherData {
         daily: daily,
         minutely: minutely,
         air: air ?? this.air,
+        airHourly: airHourly ?? this.airHourly,
+        alerts: alerts ?? this.alerts,
       );
+
+  /// 未过期预警（结束时间为空或晚于当前时刻）。
+  List<WeatherAlert> get activeAlerts {
+    final now = DateTime.now();
+    return alerts.where((a) => a.endDate == null || a.endDate!.isAfter(now)).toList();
+  }
+
+  /// 指定日期的逐小时空气质量。
+  List<AirHourlyPoint> airHoursForDate(DateTime date) => airHourly
+      .where((p) => p.time.year == date.year && p.time.month == date.month && p.time.day == date.day)
+      .toList();
+
+  /// 指定日期的逐小时天气。
+  List<HourlyPoint> hoursForDate(DateTime date) => hourly
+      .where((p) => p.time.year == date.year && p.time.month == date.month && p.time.day == date.day)
+      .toList();
+
+  /// 指定日期的每日花粉：取当天逐小时浓度最大值；不足 18 小时时不估算，
+  /// 今天可用当前实况花粉兜底（与 Breezy 的 getDailyPollenFromHourlyList 一致）。
+  DailyPollen? pollenForDate(DateTime date) {
+    final points = airHoursForDate(date);
+    if (points.length >= 18) {
+      final keys = <String>{};
+      for (final p in points) {
+        final map = p.air.pollen;
+        if (map != null) keys.addAll(map.keys);
+      }
+      final out = <String, double?>{};
+      for (final k in keys) {
+        double? maxV;
+        for (final p in points) {
+          final v = p.air.pollen?[k];
+          if (v != null && (maxV == null || v > maxV)) maxV = v;
+        }
+        if (maxV != null) out[k] = maxV;
+      }
+      final daily = DailyPollen(date: date, values: out);
+      if (daily.isValid) return daily;
+    }
+    final todayDay = today;
+    final isToday = todayDay != null &&
+        todayDay.date.year == date.year &&
+        todayDay.date.month == date.month &&
+        todayDay.date.day == date.day;
+    if (isToday && air?.hasPollen == true) {
+      final out = <String, double?>{};
+      air!.pollen!.forEach((k, v) {
+        if (v != null) out[k] = v;
+      });
+      if (out.isNotEmpty) return DailyPollen(date: date, values: out);
+    }
+    return null;
+  }
+
 
   /// 城市当地的“现在”（无时区信息的墙上时间）。
   DateTime cityNow([DateTime? utcNow]) {
@@ -496,6 +726,8 @@ class WeatherData {
         'daily': daily.map((e) => e.toJson()).toList(),
         'minutely': minutely.map((e) => e.toJson()).toList(),
         'air': air?.toJson(),
+        'airHourly': airHourly.map((e) => e.toJson()).toList(),
+        'alerts': alerts.map((e) => e.toJson()).toList(),
       };
 
   factory WeatherData.fromJson(Map<String, dynamic> j) => WeatherData(
@@ -507,5 +739,7 @@ class WeatherData {
         daily: (j['daily'] as List? ?? []).map((e) => DailyPoint.fromJson(e as Map<String, dynamic>)).toList(),
         minutely: (j['minutely'] as List? ?? []).map((e) => MinutelyPoint.fromJson(e as Map<String, dynamic>)).toList(),
         air: j['air'] == null ? null : AirQuality.fromJson(j['air'] as Map<String, dynamic>),
+        airHourly: (j['airHourly'] as List? ?? []).map((e) => AirHourlyPoint.fromJson(e as Map<String, dynamic>)).toList(),
+        alerts: (j['alerts'] as List? ?? []).map((e) => WeatherAlert.fromJson(e as Map<String, dynamic>)).toList(),
       );
 }

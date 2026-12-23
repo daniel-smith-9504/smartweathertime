@@ -54,6 +54,11 @@ Map<String, dynamic> forecastPayload() => {
         'visibility': [20000, 19000, 18000],
         'wind_speed_10m': [4.8, 5.4, 6.0],
         'wind_direction_10m': [210, 220, 230],
+        'wind_gusts_10m': [10.0, 12.0, 14.0],
+        'pressure_msl': [1029.5, 1030.0, 1030.4],
+        'rain': [0, 0, 0.1],
+        'showers': [0, 0, 0.1],
+        'snowfall': [0, 0, 0],
         'uv_index': [0, 0, 0],
         'is_day': [0, 0, 0],
       },
@@ -67,6 +72,22 @@ Map<String, dynamic> forecastPayload() => {
         'sunrise': ['2026-12-20T07:31', '2026-12-21T07:32'],
         'sunset': ['2026-12-20T16:52', '2026-12-21T16:53'],
         'daylight_duration': [33600, 33660],
+        'sunshine_duration': [30000, 30600],
+        'relative_humidity_2m_mean': [48, 51],
+        'relative_humidity_2m_max': [58, 62],
+        'relative_humidity_2m_min': [36, 39],
+        'dew_point_2m_mean': [-12.5, -11.8],
+        'dew_point_2m_max': [-9.0, -8.5],
+        'dew_point_2m_min': [-15.0, -14.5],
+        'pressure_msl_mean': [1029.8, 1028.4],
+        'pressure_msl_max': [1031.6, 1030.0],
+        'pressure_msl_min': [1028.2, 1026.8],
+        'cloud_cover_mean': [18, 26],
+        'cloud_cover_max': [42, 55],
+        'cloud_cover_min': [0, 4],
+        'visibility_mean': [18500, 17300],
+        'visibility_max': [22000, 21000],
+        'visibility_min': [15000, 13000],
         'uv_index_max': [2.0, 2.1],
         'precipitation_sum': [0, 0],
         'rain_sum': [0, 0],
@@ -97,7 +118,25 @@ Map<String, dynamic> airPayload() => {
         'birch_pollen': null,
         'grass_pollen': null,
         'mugwort_pollen': null,
+        'olive_pollen': null,
         'ragweed_pollen': null,
+      },
+      'hourly': {
+        'time': ['2026-12-20T20:00', '2026-12-20T21:00'],
+        'us_aqi': [230, 238],
+        'european_aqi': [105, 110],
+        'pm10': [190, 199],
+        'pm2_5': [188, 196],
+        'carbon_monoxide': [5300, 5397],
+        'nitrogen_dioxide': [68, 71],
+        'sulphur_dioxide': [45, 47],
+        'ozone': [1, 0],
+        'alder_pollen': [7, 8],
+        'birch_pollen': [null, null],
+        'grass_pollen': [null, null],
+        'mugwort_pollen': [null, null],
+        'olive_pollen': [null, 3],
+        'ragweed_pollen': [null, null],
       },
     };
 
@@ -190,6 +229,16 @@ Map<String, dynamic> chinaAllPayload() => {
         'src': '中国环境监测总站',
         'status': 0,
       },
+      'alerts': [
+        {
+          'alertId': '101100711202612221100',
+          'type': '1006',
+          'level': '黄色',
+          'title': '霍州市气象台发布大风黄色预警信号',
+          'detail': '预计未来 12 小时内霍州市部分乡镇将出现 7 级以上大风，请注意防范。',
+          'pubTime': '2026-12-22T11:00:00+08:00',
+        },
+      ],
     };
 
 /// 小米天气未来 2 小时逐分钟降水样例（120 个值，单位 mm/min）。
@@ -218,7 +267,7 @@ void main() {
       expect(q['latitude'], '39.9075');
       expect(q['longitude'], '116.3972');
       expect(q['timezone'], 'auto');
-      expect(q['forecast_days'], '15');
+      expect(q['forecast_days'], '16');
       expect(q['current'], contains('temperature_2m'));
       expect(q['current'], contains('apparent_temperature'));
       expect(q['current'], contains('wind_speed_10m'));
@@ -226,8 +275,14 @@ void main() {
       expect(q['current'], contains('visibility'));
       expect(q['hourly'], contains('precipitation_probability'));
       expect(q['hourly'], contains('wind_speed_10m'));
+      expect(q['hourly'], contains('wind_gusts_10m'));
+      expect(q['hourly'], contains('pressure_msl'));
+      expect(q['hourly'], contains('rain'));
       expect(q['daily'], contains('temperature_2m_max'));
       expect(q['daily'], contains('sunrise'));
+      expect(q['daily'], contains('sunshine_duration'));
+      expect(q['daily'], contains('cloud_cover_mean'));
+      expect(q['daily'], contains('visibility_mean'));
       expect(q['minutely_15'], contains('precipitation'));
     });
 
@@ -239,6 +294,10 @@ void main() {
       expect(uri.queryParameters['longitude'], '116.3972');
       expect(uri.queryParameters['current'], contains('us_aqi'));
       expect(uri.queryParameters['current'], contains('pm2_5'));
+      expect(uri.queryParameters['hourly'], contains('alder_pollen'));
+      expect(uri.queryParameters['hourly'], contains('olive_pollen'));
+      expect(uri.queryParameters['forecast_days'], '7');
+      expect(uri.queryParameters['past_days'], '1');
       expect(uri.queryParameters['timezone'], 'auto');
     });
   });
@@ -285,6 +344,11 @@ void main() {
       expect(data.hourly[2].isDay, isFalse);
       expect(data.hourly[0].visibility, 20000);
       expect(data.hourly[1].windDir, 220);
+      expect(data.hourly[0].windGusts, 10.0);
+      expect(data.hourly[0].pressure, 1029.5);
+      expect(data.hourly[2].rain, 0.1);
+      expect(data.hourly[2].showers, 0.1);
+      expect(data.hourly[2].snowfall, 0);
 
       expect(data.daily.length, 2);
       expect(data.daily[0].date, DateTime(2026, 12, 20));
@@ -299,6 +363,20 @@ void main() {
       expect(data.daily[0].windMax, 8);
       expect(data.daily[0].gustMax, 17);
       expect(data.daily[0].windDirDominant, 220);
+      expect(data.daily[0].sunshineSeconds, 30000);
+      expect(data.daily[0].humidityAvg, 48);
+      expect(data.daily[0].humidityMax, 58);
+      expect(data.daily[0].humidityMin, 36);
+      expect(data.daily[0].dewPointAvg, -12.5);
+      expect(data.daily[0].pressureAvg, 1029.8);
+      expect(data.daily[0].pressureMax, 1031.6);
+      expect(data.daily[0].pressureMin, 1028.2);
+      expect(data.daily[0].cloudCoverAvg, 18);
+      expect(data.daily[0].cloudCoverMax, 42);
+      expect(data.daily[0].cloudCoverMin, 0);
+      expect(data.daily[0].visibilityAvg, 18500);
+      expect(data.daily[0].visibilityMax, 22000);
+      expect(data.daily[0].visibilityMin, 15000);
       expect(data.daily[1].weatherCode, 1);
 
       expect(data.minutely.length, 2);
@@ -315,6 +393,12 @@ void main() {
       expect(air.so2, 47);
       expect(air.o3, 0);
       expect(air.pollen!['grass'], isNull);
+      expect(air.pollen!['olive'], 3, reason: '当前花粉缺失时用最近逐小时点补齐，与 Breezy 一致');
+      expect(data.airHourly.length, 2);
+      expect(data.airHourly[0].time, DateTime(2026, 12, 20, 20));
+      expect(data.airHourly[0].air.pm25, 188);
+      expect(data.airHourly[0].air.pollen!['alder'], 7);
+      expect(data.airHourly[1].air.pollen!['olive'], 3);
     });
 
     test('空气质量接口失败不影响主预报', () async {
@@ -719,6 +803,15 @@ void main() {
       expect(air.so2, 9);
       expect(air.no2, 23);
       expect(air.co, 1400, reason: '小米接口 CO 单位为 mg/m³，展示统一换算为 μg/m³');
+
+      expect(data.alerts.length, 1);
+      final alert = data.alerts.first;
+      expect(alert.alertId, '101100711202612221100');
+      expect(alert.headline, '霍州市气象台发布大风黄色预警信号');
+      expect(alert.description, contains('7 级以上大风'));
+      expect(alert.severity, 'moderate');
+      expect(alert.color, 0xFFF4CF00);
+      expect(alert.startDate, DateTime(2026, 12, 22, 11));
     });
 
     test('坐标查不到城市代码时按城市名搜索兜底、去掉行政后缀并缓存；收藏城市 isLocated=false', () async {

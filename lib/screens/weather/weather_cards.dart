@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/formatters.dart';
 import '../../core/breezy_levels.dart';
+import '../../core/pollen.dart';
 import '../../core/theme.dart';
 import '../../core/weather_utils.dart';
 import '../../models/app_settings.dart';
@@ -77,6 +78,181 @@ class NowcastCard extends StatelessWidget {
 }
 
 // =============================================================================
+// 天气预警（对应 Breezy 主屏 ALERT 卡片 + 预警详情）
+// =============================================================================
+
+String _alertTime(DateTime? t) => t == null ? '' : '${t.month}月${t.day}日 ${Fmt.two(t.hour)}：${Fmt.two(t.minute)}';
+
+String _alertSeverityName(String severity) => switch (severity) {
+      'extreme' => '红色预警',
+      'severe' => '橙色预警',
+      'moderate' => '黄色预警',
+      'minor' => '蓝色预警',
+      _ => '天气预警',
+    };
+
+class AlertsCard extends StatelessWidget {
+  const AlertsCard({super.key, required this.alerts, required this.sky});
+  final List<WeatherAlert> alerts;
+  final SkyStyle sky;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final first = alerts.first;
+    final color = Color(first.color);
+    return BreezyCard(
+      color: sky.card,
+      borderColor: color.withValues(alpha: 0.55),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(24),
+        onTap: () => showWeatherAlertsSheet(context, alerts, initialIndex: 0),
+        child: Row(
+          children: [
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.18),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Icon(Icons.warning_amber_rounded, color: color, size: 28),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        alerts.length > 1 ? '天气预警 · ${alerts.length} 条' : _alertSeverityName(first.severity),
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: color),
+                      ),
+                      const Spacer(),
+                      Text(
+                        _alertTime(first.startDate),
+                        style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    first.headline,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: scheme.onSurface, height: 1.3),
+                  ),
+                  if (first.description != null && first.description!.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      first.description!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12.5, height: 1.4, color: scheme.onSurfaceVariant),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> showWeatherAlertsSheet(BuildContext context, List<WeatherAlert> alerts, {int initialIndex = 0}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: const Color(0xFF141A1F),
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+    builder: (context) {
+      return DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.72,
+        minChildSize: 0.42,
+        maxChildSize: 0.94,
+        builder: (context, controller) {
+          return Column(
+            children: [
+              const SizedBox(height: 10),
+              Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(4)),
+              ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 14, 20, 8),
+                child: Row(
+                  children: [
+                    Icon(Icons.warning_amber_rounded, color: Color(0xFFFFC266), size: 24),
+                    SizedBox(width: 8),
+                    Text('天气预警', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: _kMetricFg)),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: ListView.separated(
+                  controller: controller,
+                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 32),
+                  itemCount: alerts.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 12),
+                  itemBuilder: (context, i) {
+                    final alert = alerts[i];
+                    final color = Color(alert.color);
+                    return Container(
+                      padding: const EdgeInsets.fromLTRB(16, 15, 16, 16),
+                      decoration: BoxDecoration(
+                        color: _kMetricBg,
+                        borderRadius: BorderRadius.circular(22),
+                        border: Border.all(color: color.withValues(alpha: 0.42)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                                decoration: BoxDecoration(color: color.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(10)),
+                                child: Text(
+                                  _alertSeverityName(alert.severity),
+                                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: color),
+                                ),
+                              ),
+                              const Spacer(),
+                              Text(_alertTime(alert.startDate), style: const TextStyle(fontSize: 12.5, color: _kMetricSub)),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Text(alert.headline, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: _kMetricFg, height: 1.35)),
+                          if (alert.description != null && alert.description!.isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            Text(alert.description!, style: const TextStyle(fontSize: 14.5, height: 1.6, color: Color(0xFFD3DEE6))),
+                          ],
+                          if (alert.instruction != null && alert.instruction!.isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            Text(alert.instruction!, style: const TextStyle(fontSize: 14, height: 1.55, color: _kMetricSub)),
+                          ],
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          );
+        },
+      );
+    },
+  );
+}
+
+// =============================================================================
 // 逐小时预报（Breezy Weather：天气情况 / 风况 / 体感温度）
 // =============================================================================
 
@@ -95,17 +271,6 @@ class HourlyCard extends StatefulWidget {
 class _HourlyCardState extends State<HourlyCard> {
   HourlyView _view = HourlyView.conditions;
 
-  String _nowcastLine(WeatherData data, AppSettings settings) {
-    if (!settings.isSectionVisible(WeatherSection.nowcast)) return '';
-    final points = data.minutely;
-    final cold = (data.current.temp ?? 10) <= 2;
-    final maxP = points.isEmpty ? 0.0 : points.map((e) => e.precip).fold<double>(0, math.max);
-    if (maxP < 0.05) {
-      return cold ? '未来两小时不会下雪，您可以放心出门~' : '未来两小时不会下雨，您可以放心出门~';
-    }
-    return WeatherUtils.nowcastSummary(points);
-  }
-
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -114,7 +279,6 @@ class _HourlyCardState extends State<HourlyCard> {
     final points = widget.data.upcomingHours(24);
     if (points.isEmpty) return const SizedBox.shrink();
     const tileW = 62.0;
-    final nowcast = _nowcastLine(widget.data, settings);
     final metric = switch (_view) {
       HourlyView.conditions => HourlyMetric.temp,
       HourlyView.wind => HourlyMetric.wind,
@@ -129,17 +293,6 @@ class _HourlyCardState extends State<HourlyCard> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SectionTitle(icon: Icons.schedule_rounded, title: '逐小时预报'),
-          if (nowcast.isNotEmpty) ...[
-            const SizedBox(height: 7),
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 320),
-              child: Text(
-                nowcast,
-                key: ValueKey(nowcast),
-                style: TextStyle(fontSize: 13, height: 1.35, color: scheme.onSurfaceVariant, fontWeight: FontWeight.w500),
-              ),
-            ),
-          ],
           const SizedBox(height: 14),
           ExpressivePillGroup<HourlyView>(
             values: const [HourlyView.conditions, HourlyView.wind, HourlyView.feelsLike],
@@ -1124,16 +1277,26 @@ class MetricGrid extends StatelessWidget {
     final astro = astroInfoFor(data, curDay);
     final items = <Widget>[];
     final detailsOn = settings.isSectionVisible(WeatherSection.details);
+    final today = data.today;
+    final pollen = today == null ? null : data.pollenForDate(today.date);
+    // 顺序对齐 Breezy 默认卡片列表：降水 → 风况 → 空气质量 → 花粉 → 湿度 → 紫外线 → 能见度 → 气压 → 太阳 → 月亮。
     if (detailsOn) {
+      items.add(_PrecipitationMetricCard(data: data, onTap: () => onOpen(DetailChart.precipitation)));
       items.add(_WindMetricCard(data: data, settings: settings, onTap: () => onOpen(DetailChart.wind)));
     }
     if (settings.isSectionVisible(WeatherSection.air)) {
       items.add(_AirMetricCard(data: data, onTap: () => onOpen(DetailChart.airQuality)));
+      if (pollen != null && pollen.isValid) {
+        items.add(_PollenMetricCard(pollen: pollen, onTap: () => onOpen(DetailChart.pollen)));
+      }
     }
     if (detailsOn) {
       items.add(_HumidityMetricCard(data: data, settings: settings, onTap: () => onOpen(DetailChart.humidity)));
-      items.add(_PressureMetricCard(data: data, settings: settings, onTap: () => onOpen(DetailChart.pressure)));
       items.add(_UvMetricCard(data: data, onTap: () => onOpen(DetailChart.uv)));
+      if (data.current.visibility != null) {
+        items.add(_VisibilityMetricCard(data: data, onTap: () => onOpen(DetailChart.visibility)));
+      }
+      items.add(_PressureMetricCard(data: data, settings: settings, onTap: () => onOpen(DetailChart.pressure)));
     }
     if (settings.isSectionVisible(WeatherSection.sunMoon)) {
       items.add(_SunMetricCard(data: data, astro: astro, settings: settings, onTap: () => onOpen(DetailChart.sunMoon)));
@@ -1153,6 +1316,196 @@ class MetricGrid extends StatelessWidget {
           children: [for (final item in items) SizedBox(width: w, height: w, child: item)],
         );
       },
+    );
+  }
+}
+
+class _PrecipitationMetricCard extends StatelessWidget {
+  const _PrecipitationMetricCard({required this.data, required this.onTap});
+  final WeatherData data;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final day = data.today;
+    final precip = day?.precipSum;
+    final prob = day?.precipProbMax;
+    final isSnow = precip != null && (day?.snowfallSum ?? 0) > 0 && (day?.rainSum ?? 0) == 0;
+    final title = isSnow ? '降雪量' : '降水量';
+    return _MetricCardFrame(
+      onTap: onTap,
+      radius: 30,
+      background: _kMetricBg,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 12, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(isSnow ? Icons.ac_unit_rounded : Icons.water_drop_rounded, size: 19, color: _kMetricFg),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: _kMetricFg)),
+                ),
+              ],
+            ),
+            const Spacer(),
+            if (precip == null)
+              const FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('无可用数据', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: _kMetricSub)),
+              )
+            else
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Text(precip.toStringAsFixed(precip >= 10 ? 0 : 1), style: const TextStyle(fontSize: 42, height: 1.05, fontWeight: FontWeight.w800, color: _kMetricFg)),
+                    const SizedBox(width: 4),
+                    const Padding(padding: EdgeInsets.only(bottom: 5), child: Text('mm', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: _kMetricFg))),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 6),
+            Text(
+              prob == null ? '今日降水概率无数据' : '今日降水概率 ${prob.round()}%',
+              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: _kMetricSub),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PollenMetricCard extends StatelessWidget {
+  const _PollenMetricCard({required this.pollen, required this.onTap});
+  final DailyPollen pollen;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final primary = primaryPollen(pollen.values);
+    if (primary == null) return const SizedBox.shrink();
+    final color = Color(kPollenLevelColors[pollenLevelNumber(primary.index)]);
+    return _MetricCardFrame(
+      onTap: onTap,
+      circle: true,
+      background: _kMetricBg,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(end: (primary.index / 100).clamp(0.0, 1.0)),
+        duration: const Duration(milliseconds: 900),
+        curve: Curves.easeOutCubic,
+        builder: (context, t, _) => Stack(
+          fit: StackFit.expand,
+          children: [
+            CustomPaint(painter: _RingGaugePainter(progress: t, color: color, stroke: 8, startDeg: -215, sweepDeg: 250)),
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.local_florist_rounded, size: 18, color: _kMetricFg),
+                        SizedBox(width: 5),
+                        Text('花粉', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: _kMetricFg)),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      primary.kind.shortName,
+                      style: const TextStyle(fontSize: 26, height: 1.08, fontWeight: FontWeight.w800, color: _kMetricFg),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      pollenLevelNameFor(primary.kind, primary.concentration),
+                      style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: color),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _VisibilityMetricCard extends StatelessWidget {
+  const _VisibilityMetricCard({required this.data, required this.onTap});
+  final WeatherData data;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final v = data.current.visibility;
+    if (v == null) return const SizedBox.shrink();
+    final desc = WeatherUtils.visibilityDescription(v);
+    final fraction = (v / 40000).clamp(0.0, 1.0);
+    final text = Fmt.visibility(v);
+    final parts = text.split(' ');
+    return _MetricCardFrame(
+      onTap: onTap,
+      radius: 30,
+      background: _kMetricBg,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 12, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.visibility_rounded, size: 19, color: _kMetricFg),
+                SizedBox(width: 5),
+                Flexible(
+                  child: Text('能见度', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: _kMetricFg)),
+                ),
+              ],
+            ),
+            const Spacer(),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text(parts.first, style: const TextStyle(fontSize: 40, height: 1.05, fontWeight: FontWeight.w800, color: _kMetricFg)),
+                  const SizedBox(width: 4),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 5),
+                    child: Text(parts.length > 1 ? parts.sublist(1).join(' ') : '', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: _kMetricFg)),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: fraction,
+                      minHeight: 5,
+                      backgroundColor: Colors.white.withValues(alpha: 0.08),
+                      valueColor: const AlwaysStoppedAnimation(Color(0xFF6FBFD8)),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(desc, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: _kMetricSub)),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

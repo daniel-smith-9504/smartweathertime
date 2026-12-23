@@ -99,7 +99,12 @@ class WeatherService {
     'visibility',
     'wind_speed_10m',
     'wind_direction_10m',
+    'wind_gusts_10m',
     'uv_index',
+    'pressure_msl',
+    'rain',
+    'showers',
+    'snowfall',
     'is_day',
   ].join(',');
 
@@ -112,7 +117,23 @@ class WeatherService {
     'sunrise',
     'sunset',
     'daylight_duration',
+    'sunshine_duration',
     'uv_index_max',
+    'relative_humidity_2m_mean',
+    'relative_humidity_2m_max',
+    'relative_humidity_2m_min',
+    'dew_point_2m_mean',
+    'dew_point_2m_max',
+    'dew_point_2m_min',
+    'pressure_msl_mean',
+    'pressure_msl_max',
+    'pressure_msl_min',
+    'cloud_cover_mean',
+    'cloud_cover_max',
+    'cloud_cover_min',
+    'visibility_mean',
+    'visibility_max',
+    'visibility_min',
     'precipitation_sum',
     'rain_sum',
     'showers_sum',
@@ -137,6 +158,7 @@ class WeatherService {
     'birch_pollen',
     'grass_pollen',
     'mugwort_pollen',
+    'olive_pollen',
     'ragweed_pollen',
   ].join(',');
 
@@ -148,14 +170,17 @@ class WeatherService {
         'minutely_15': 'precipitation,precipitation_probability',
         'daily': _dailyVars,
         'timezone': 'auto',
-        'forecast_days': '15',
+        'forecast_days': '16',
       });
 
   Uri airUri(double latitude, double longitude) => Uri.https(_airHost, '/v1/air-quality', {
         'latitude': latitude.toStringAsFixed(4),
         'longitude': longitude.toStringAsFixed(4),
         'current': _airVars,
+        'hourly': _airVars,
         'timezone': 'auto',
+        'forecast_days': '7',
+        'past_days': '1',
       });
 
   /// 同时获取预报与空气质量；空气质量失败不影响主预报。
@@ -173,7 +198,7 @@ class WeatherService {
       throw WeatherException('天气数据格式异常，请稍后重试');
     }
     final air = _parseAir(airJson);
-    return _parseForecast(forecast, air: air);
+    return _parseForecast(forecast, air: air.current, airHourly: air.hourly);
   }
 
   Future<String> _getText(Uri uri, {Map<String, String>? headers}) async {
@@ -205,31 +230,79 @@ class WeatherService {
     }
   }
 
-  AirQuality? _parseAir(Map<String, dynamic> json) {
-    final current = json['current'];
-    if (current is! Map<String, dynamic>) return null;
-    double? d(String k) => (current[k] as num?)?.toDouble();
-    final air = AirQuality(
-      usAqi: d('us_aqi'),
-      europeanAqi: d('european_aqi'),
-      pm10: d('pm10'),
-      pm25: d('pm2_5'),
-      co: d('carbon_monoxide'),
-      no2: d('nitrogen_dioxide'),
-      so2: d('sulphur_dioxide'),
-      o3: d('ozone'),
-      pollen: {
-        'alder': d('alder_pollen'),
-        'birch': d('birch_pollen'),
-        'grass': d('grass_pollen'),
-        'mugwort': d('mugwort_pollen'),
-        'ragweed': d('ragweed_pollen'),
-      },
-    );
-    return air.isEmpty ? null : air;
+  ({AirQuality? current, List<AirHourlyPoint> hourly}) _parseAir(Map<String, dynamic> json) {
+    const pollenKeys = ['alder', 'birch', 'grass', 'mugwort', 'olive', 'ragweed'];
+
+    AirQuality parseAirMap(Map<String, dynamic> m) {
+      double? d(String k) => (m[k] as num?)?.toDouble();
+      final pollen = <String, double?>{for (final k in pollenKeys) k: d('${k}_pollen')};
+      return AirQuality(
+        usAqi: d('us_aqi'),
+        europeanAqi: d('european_aqi'),
+        pm10: d('pm10'),
+        pm25: d('pm2_5'),
+        co: d('carbon_monoxide'),
+        no2: d('nitrogen_dioxide'),
+        so2: d('sulphur_dioxide'),
+        o3: d('ozone'),
+        pollen: pollen,
+      );
+    }
+
+    final hourlyJson = json['hourly'];
+    final hourly = <AirHourlyPoint>[];
+    if (hourlyJson is Map<String, dynamic>) {
+      final times = _times(hourlyJson['time']);
+      final cols = <String, dynamic>{for (final e in hourlyJson.entries) e.key: e.value};
+      for (var i = 0; i < times.length; i++) {
+        final m = <String, dynamic>{};
+        for (final e in cols.entries) {
+          final v = e.value;
+          if (v is List && i < v.length) m[e.key] = v[i];
+        }
+        final point = parseAirMap(m);
+        if (!point.isEmpty || point.hasPollen) {
+          hourly.add(AirHourlyPoint(time: times[i], air: point));
+        }
+      }
+    }
+
+    AirQuality? current;
+    final curJson = json['current'];
+    if (curJson is Map<String, dynamic>) {
+      final point = parseAirMap(curJson);
+      if (!point.isEmpty || point.hasPollen) current = point;
+    }
+    // 当前实况缺失或缺少花粉时，用最近的逐小时点补齐（Breezy 同样以逐小时空气质量为主）。
+    if (hourly.isNotEmpty && (current == null || !current.hasPollen)) {
+      final offset = _toInt(json['utc_offset_seconds']) ?? 0;
+      final now = DateTime.now().toUtc().add(Duration(seconds: offset));
+      AirHourlyPoint? nearest;
+      for (final p in hourly) {
+        if (!p.time.isAfter(now)) nearest = p;
+      }
+      nearest ??= hourly.first;
+      if (current == null) {
+        current = nearest.air;
+      } else if (!current.hasPollen && nearest.air.hasPollen) {
+        current = AirQuality(
+          usAqi: current.usAqi,
+          cnAqi: current.cnAqi,
+          europeanAqi: current.europeanAqi,
+          pm10: current.pm10,
+          pm25: current.pm25,
+          co: current.co,
+          no2: current.no2,
+          so2: current.so2,
+          o3: current.o3,
+          pollen: nearest.air.pollen,
+        );
+      }
+    }
+    return (current: current, hourly: hourly);
   }
 
-  WeatherData _parseForecast(Map<String, dynamic> json, {AirQuality? air}) {
+  WeatherData _parseForecast(Map<String, dynamic> json, {AirQuality? air, List<AirHourlyPoint> airHourly = const []}) {
     final utcOffset = (json['utc_offset_seconds'] as num?)?.toInt() ?? 0;
 
     // 先取逐小时数据，作为当前时刻若干参数的兜底来源。
@@ -250,7 +323,12 @@ class WeatherService {
         visibility: _d(hourlyJson['visibility'], i),
         windSpeed: _d(hourlyJson['wind_speed_10m'], i),
         windDir: _d(hourlyJson['wind_direction_10m'], i),
+        windGusts: _d(hourlyJson['wind_gusts_10m'], i),
         uvIndex: _d(hourlyJson['uv_index'], i),
+        pressure: _d(hourlyJson['pressure_msl'], i),
+        rain: _d(hourlyJson['rain'], i),
+        showers: _d(hourlyJson['showers'], i),
+        snowfall: _d(hourlyJson['snowfall'], i),
         isDay: _b(hourlyJson['is_day'], i) ?? true,
       ));
     }
@@ -301,6 +379,22 @@ class WeatherService {
         sunrise: _dateTimeAt(dailyJson['sunrise'], i),
         sunset: _dateTimeAt(dailyJson['sunset'], i),
         daylightSeconds: _d(dailyJson['daylight_duration'], i),
+        sunshineSeconds: _d(dailyJson['sunshine_duration'], i),
+        humidityAvg: _d(dailyJson['relative_humidity_2m_mean'], i),
+        humidityMax: _d(dailyJson['relative_humidity_2m_max'], i),
+        humidityMin: _d(dailyJson['relative_humidity_2m_min'], i),
+        dewPointAvg: _d(dailyJson['dew_point_2m_mean'], i),
+        dewPointMax: _d(dailyJson['dew_point_2m_max'], i),
+        dewPointMin: _d(dailyJson['dew_point_2m_min'], i),
+        pressureAvg: _d(dailyJson['pressure_msl_mean'], i),
+        pressureMax: _d(dailyJson['pressure_msl_max'], i),
+        pressureMin: _d(dailyJson['pressure_msl_min'], i),
+        cloudCoverAvg: _d(dailyJson['cloud_cover_mean'], i),
+        cloudCoverMax: _d(dailyJson['cloud_cover_max'], i),
+        cloudCoverMin: _d(dailyJson['cloud_cover_min'], i),
+        visibilityAvg: _d(dailyJson['visibility_mean'], i),
+        visibilityMax: _d(dailyJson['visibility_max'], i),
+        visibilityMin: _d(dailyJson['visibility_min'], i),
         uvMax: _d(dailyJson['uv_index_max'], i),
         precipSum: _d(dailyJson['precipitation_sum'], i),
         rainSum: _d(dailyJson['rain_sum'], i),
@@ -331,6 +425,7 @@ class WeatherService {
       daily: daily,
       minutely: minutely,
       air: air,
+      airHourly: airHourly,
     );
   }
 
@@ -507,6 +602,29 @@ class WeatherService {
   }
 
   /// 把带时区偏移的 ISO 时间字符串转为城市“墙上时间”（与 Open-Meteo timezone=auto 的模型一致）。
+  static String _chinaAlertSeverity(String level) {
+    if (level.contains('红')) return 'extreme';
+    if (level.contains('橙') || level.contains('橘')) return 'severe';
+    if (level.contains('黄')) return 'moderate';
+    if (level.contains('蓝')) return 'minor';
+    return 'unknown';
+  }
+
+  static int _chinaAlertColor(String level) {
+    switch (_chinaAlertSeverity(level)) {
+      case 'extreme':
+        return 0xFFD42D41;
+      case 'severe':
+        return 0xFFF08C11;
+      case 'moderate':
+        return 0xFFF4CF00;
+      case 'minor':
+        return 0xFF399CC7;
+      default:
+        return 0xFF82A8DF;
+    }
+  }
+
   static DateTime _chinaWallFromIso(String? iso, int offsetSeconds) {
     final dt = DateTime.tryParse(iso ?? '');
     if (dt == null) {
@@ -670,6 +788,29 @@ class WeatherService {
       if (!q.isEmpty) air = q;
     }
 
+    // ---- 天气预警（与 Breezy ChinaService getAlertList 一致） ----
+    final alerts = <WeatherAlert>[];
+    final alertList = listOf(json['alerts']);
+    for (final raw in alertList) {
+      final a = mapOf(raw);
+      if (a.isEmpty) continue;
+      final title = a['title']?.toString();
+      final level = a['level']?.toString() ?? '';
+      final detail = a['detail']?.toString();
+      final pubRaw = a['pubTime']?.toString();
+      final pubTime = pubRaw == null ? null : _chinaWallFromIso(pubRaw, offset);
+      final id = a['alertId']?.toString() ??
+          '${title ?? ''}|$level|${pubTime?.millisecondsSinceEpoch ?? DateTime.now().millisecondsSinceEpoch}';
+      alerts.add(WeatherAlert(
+        alertId: id,
+        headline: (title == null || title.isEmpty) ? '天气预警' : title,
+        description: detail,
+        startDate: pubTime,
+        color: _chinaAlertColor(level),
+        severity: _chinaAlertSeverity(level),
+      ));
+    }
+
     return WeatherData(
       fetchedAt: DateTime.now(),
       timezone: timezone ?? 'Asia/Shanghai',
@@ -679,6 +820,7 @@ class WeatherService {
       daily: daily,
       minutely: minutely,
       air: air,
+      alerts: alerts,
     );
   }
 

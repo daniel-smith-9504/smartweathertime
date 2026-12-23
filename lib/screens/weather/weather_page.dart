@@ -177,8 +177,14 @@ class _WeatherPageState extends State<WeatherPage> with WidgetsBindingObserver {
       cards.add(builder());
     }
 
-    // 与视频一致的主页顺序：每日预报 → 逐小时预报 → 2 列指标卡片 → 生活建议。
-    // 分钟级降水摘要合并在逐小时预报副标题中，不再单独占一张卡片。
+    // 与 Breezy 默认主页顺序一致：天气预警 → 分钟级降水 → 每日预报 → 逐小时预报 → 2 列指标卡片 → 生活建议。
+    final activeAlerts = data.activeAlerts;
+    if (activeAlerts.isNotEmpty) {
+      add(() => AlertsCard(alerts: activeAlerts, sky: sky));
+    }
+    if (settings.isSectionVisible(WeatherSection.nowcast) && data.upcomingMinutely().isNotEmpty) {
+      add(() => NowcastCard(key: ValueKey('nowcast-${data.fetchedAt}'), data: data, sky: sky), id: WeatherSection.nowcast);
+    }
     add(() => DailyCard(key: ValueKey('daily-${data.fetchedAt}'), data: data, sky: sky), id: WeatherSection.daily);
     add(() => HourlyCard(key: ValueKey('hourly-${data.fetchedAt}'), data: data, sky: sky), id: WeatherSection.hourly);
     add(

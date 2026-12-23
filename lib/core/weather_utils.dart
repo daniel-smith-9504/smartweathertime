@@ -91,6 +91,46 @@ class WeatherUtils {
     return ('严重污染', 0xFF7E1E2E, '避免户外活动，务必做好健康防护。');
   }
 
+  // ---- 能见度（阈值与 Breezy visibilityScaleThresholds 一致） ----
+
+  static String visibilityDescription(double? meters) {
+    if (meters == null) return '无可用数据';
+    if (meters < 1000) return '极差';
+    if (meters < 4000) return '差';
+    if (meters < 10000) return '一般';
+    if (meters < 20000) return '好';
+    if (meters < 40000) return '清晰';
+    return '极佳';
+  }
+
+  static List<({double from, double to, String name})> get visibilityScale => const [
+        (from: 0, to: 1000, name: '极差'),
+        (from: 1000, to: 4000, name: '差'),
+        (from: 4000, to: 10000, name: '一般'),
+        (from: 10000, to: 20000, name: '好'),
+        (from: 20000, to: 40000, name: '清晰'),
+        (from: 40000, to: double.infinity, name: '极佳'),
+      ];
+
+  // ---- 云量（阈值与 Breezy CLOUD_COVER_* 一致：1/3/5/7 okta） ----
+
+  static String cloudCoverDescription(double? percent) {
+    if (percent == null) return '无可用数据';
+    if (percent < 12.5) return '晴空';
+    if (percent < 37.5) return '大部晴朗';
+    if (percent < 62.5) return '局部多云';
+    if (percent < 87.5) return '大部多云';
+    return '阴天';
+  }
+
+  static List<({double from, double to, String name})> get cloudCoverScale => const [
+        (from: 0, to: 12.5, name: '晴空'),
+        (from: 12.5, to: 37.5, name: '大部晴朗'),
+        (from: 37.5, to: 62.5, name: '局部多云'),
+        (from: 62.5, to: 87.5, name: '大部多云'),
+        (from: 87.5, to: 100, name: '阴天'),
+      ];
+
   // ---- 月相 ----
 
   static const List<String> moonPhaseNames = ['新月', '蛾眉月', '上弦月', '盈凸月', '满月', '亏凸月', '下弦月', '残月'];

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/breezy_levels.dart';
 import '../../core/formatters.dart';
 import '../../core/lunar_utils.dart';
+import '../../core/pollen.dart';
 import '../../core/weather_utils.dart';
 import '../../models/app_settings.dart';
 import '../../models/weather.dart';
@@ -14,7 +15,7 @@ import '../../widgets/common.dart';
 import '../../widgets/weather_icon.dart';
 
 /// 详情页可切换的图表类型（对应 Breezy Weather 的 DetailScreen 枚举）。
-enum DetailChart { conditions, wind, airQuality, precipitation, sunMoon, humidity, pressure, uv }
+enum DetailChart { conditions, wind, airQuality, pollen, uv, precipitation, humidity, pressure, cloudCover, visibility, sunMoon }
 
 const Color _kBg = Color(0xFF0E1317);
 const Color _kCard = Color(0xFF1C2328);
@@ -29,22 +30,28 @@ extension DetailChartUi on DetailChart {
         DetailChart.conditions => '天气情况',
         DetailChart.wind => '风况',
         DetailChart.airQuality => '空气质量',
+        DetailChart.pollen => '花粉',
+        DetailChart.uv => '紫外线指数',
         DetailChart.precipitation => '降水量',
-        DetailChart.sunMoon => '日月升落',
         DetailChart.humidity => '相对湿度',
         DetailChart.pressure => '气压',
-        DetailChart.uv => '紫外线指数',
+        DetailChart.cloudCover => '云量',
+        DetailChart.visibility => '能见度',
+        DetailChart.sunMoon => '日月升落',
       };
 
   IconData get icon => switch (this) {
         DetailChart.conditions => Icons.thermostat_rounded,
         DetailChart.wind => Icons.air_rounded,
         DetailChart.airQuality => Icons.grain_rounded,
+        DetailChart.pollen => Icons.local_florist_rounded,
+        DetailChart.uv => Icons.wb_sunny_outlined,
         DetailChart.precipitation => Icons.water_drop_rounded,
-        DetailChart.sunMoon => Icons.wb_twilight_rounded,
         DetailChart.humidity => Icons.water_drop_outlined,
         DetailChart.pressure => Icons.speed_rounded,
-        DetailChart.uv => Icons.wb_sunny_outlined,
+        DetailChart.cloudCover => Icons.cloud_rounded,
+        DetailChart.visibility => Icons.visibility_rounded,
+        DetailChart.sunMoon => Icons.wb_twilight_rounded,
       };
 }
 
@@ -109,14 +116,6 @@ class WeatherDetailPage extends StatefulWidget {
 }
 
 class _WeatherDetailPageState extends State<WeatherDetailPage> with TickerProviderStateMixin {
-  static const List<DetailChart> _fabCharts = [
-    DetailChart.conditions,
-    DetailChart.wind,
-    DetailChart.airQuality,
-    DetailChart.precipitation,
-    DetailChart.sunMoon,
-  ];
-
   late final PageController _pager;
   late final AnimationController _menuCtrl;
   late int _dayIndex;
@@ -258,7 +257,7 @@ class _WeatherDetailPageState extends State<WeatherDetailPage> with TickerProvid
                 controller: _menuCtrl,
                 open: _menuOpen,
                 selected: _chart,
-                items: _fabCharts,
+                items: _availableCharts(),
                 onToggle: () => _setMenu(!_menuOpen),
                 onSelect: _selectChart,
               ),
@@ -267,6 +266,32 @@ class _WeatherDetailPageState extends State<WeatherDetailPage> with TickerProvid
         ),
       ),
     );
+  }
+
+  /// 按 Breezy DetailScreen.toDetailScreenList 规则，仅展示当前数据源有数据的图表。
+  List<DetailChart> _availableCharts() {
+    final d = widget.data;
+    final charts = <DetailChart>[DetailChart.conditions, DetailChart.wind];
+    final hasWind = d.current.windSpeed != null ||
+        d.hourly.any((h) => h.windSpeed != null || h.windGusts != null) ||
+        d.daily.any((x) => x.windMax != null || x.gustMax != null);
+    if (d.air != null || d.airHourly.isNotEmpty) charts.add(DetailChart.airQuality);
+    final hasPollen = d.daily.any((x) => d.pollenForDate(x.date) != null);
+    if (hasPollen) charts.add(DetailChart.pollen);
+    final hasUv = d.hourly.any((h) => (h.uvIndex ?? 0) > 0) || d.daily.any((x) => (x.uvMax ?? 0) > 0);
+    if (hasUv) charts.add(DetailChart.uv);
+    charts.add(DetailChart.precipitation);
+    final hasHumidity = d.hourly.any((h) => h.humidity != null || h.dewPoint != null);
+    if (hasHumidity) charts.add(DetailChart.humidity);
+    final hasPressure = d.current.pressure != null || d.hourly.any((h) => h.pressure != null);
+    if (hasPressure) charts.add(DetailChart.pressure);
+    final hasCloud = d.hourly.any((h) => h.cloudCover != null);
+    if (hasCloud) charts.add(DetailChart.cloudCover);
+    final hasVisibility = d.current.visibility != null || d.hourly.any((h) => h.visibility != null);
+    if (hasVisibility) charts.add(DetailChart.visibility);
+    charts.add(DetailChart.sunMoon);
+    if (!hasWind) charts.remove(DetailChart.wind);
+    return charts;
   }
 
   Widget _buildChart(BuildContext context, DailyPoint day, int index) {
@@ -283,11 +308,14 @@ class _WeatherDetailPageState extends State<WeatherDetailPage> with TickerProvid
         ),
       DetailChart.wind => _WindView(key: key, data: widget.data, settings: widget.settings, day: day, dayIndex: index),
       DetailChart.airQuality => _AirQualityView(key: key, data: widget.data, day: day, dayIndex: index),
+      DetailChart.pollen => _PollenView(key: key, data: widget.data, day: day, dayIndex: index),
+      DetailChart.uv => _UvView(key: key, data: widget.data, day: day, dayIndex: index),
       DetailChart.precipitation => _PrecipitationView(key: key, data: widget.data, settings: widget.settings, day: day, dayIndex: index),
-      DetailChart.sunMoon => _SunMoonView(key: key, data: widget.data, settings: widget.settings, day: day, dayIndex: index),
       DetailChart.humidity => _HumidityView(key: key, data: widget.data, settings: widget.settings, day: day, dayIndex: index),
       DetailChart.pressure => _PressureView(key: key, data: widget.data, settings: widget.settings, day: day, dayIndex: index),
-      DetailChart.uv => _UvView(key: key, data: widget.data, day: day, dayIndex: index),
+      DetailChart.cloudCover => _CloudCoverView(key: key, data: widget.data, day: day, dayIndex: index),
+      DetailChart.visibility => _VisibilityView(key: key, data: widget.data, day: day, dayIndex: index),
+      DetailChart.sunMoon => _SunMoonView(key: key, data: widget.data, settings: widget.settings, day: day, dayIndex: index),
     };
   }
 }
@@ -487,70 +515,84 @@ class _ExpandableFab extends StatelessWidget {
         final raw = controller.value.clamp(0.0, 1.0);
         final fabColor = Color.lerp(const Color(0xFF1F6B75), _kCyan, Curves.easeOutCubic.transform(raw))!;
         final radius = ui.lerpDouble(18, 30, Curves.easeOutCubic.transform(raw))!;
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            // 菜单项：从靠近 FAB 的底部项开始依次弹出（easeOutBack 带轻微回弹）
-            if (raw > 0.001)
-            for (var rev = 0; rev < items.length; rev++)
-              Builder(builder: (context) {
-                final item = items[items.length - 1 - rev];
-                final start = rev * 0.075;
-                final end = (0.58 + rev * 0.075).clamp(0.0, 1.0);
-                final curved = CurvedAnimation(
-                  parent: controller,
-                  curve: Interval(start, end, curve: Curves.easeOutBack),
-                );
-                final fade = CurvedAnimation(
-                  parent: controller,
-                  curve: Interval(start, math.min(1.0, end - 0.1), curve: Curves.easeOut),
-                );
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: FadeTransition(
-                    opacity: fade,
-                    child: ScaleTransition(
-                      scale: Tween<double>(begin: 0.55, end: 1.0).animate(curved),
-                      alignment: Alignment.bottomRight,
-                      child: SlideTransition(
-                        position: Tween<Offset>(begin: const Offset(0, 0.55), end: Offset.zero).animate(curved),
-                        child: IgnorePointer(
-                          ignoring: !open || raw < 0.5,
-                          child: Material(
-                            color: item == selected ? _kCyan : const Color(0xFF3DA5C9),
-                            shape: const StadiumBorder(),
-                            elevation: 3,
-                            shadowColor: Colors.black54,
-                            clipBehavior: Clip.antiAlias,
-                            child: InkWell(
-                              onTap: () => onSelect(item),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(item.icon, size: 20, color: const Color(0xFF06222D)),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      item.title,
-                                      style: const TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w700,
-                                        color: Color(0xFF06222D),
-                                      ),
-                                    ),
-                                  ],
+        final menuItems = <Widget>[];
+        if (raw > 0.001) {
+          // 菜单项：从靠近 FAB 的底部项开始依次弹出（easeOutBack 带轻微回弹）
+          for (var rev = 0; rev < items.length; rev++) {
+            final item = items[items.length - 1 - rev];
+            final start = rev * 0.06;
+            final end = (0.58 + rev * 0.06).clamp(0.0, 1.0);
+            final curved = CurvedAnimation(
+              parent: controller,
+              curve: Interval(start, end, curve: Curves.easeOutBack),
+            );
+            final fade = CurvedAnimation(
+              parent: controller,
+              curve: Interval(start, math.min(1.0, end - 0.1), curve: Curves.easeOut),
+            );
+            menuItems.add(Padding(
+              padding: const EdgeInsets.only(bottom: 9),
+              child: FadeTransition(
+                opacity: fade,
+                child: ScaleTransition(
+                  scale: Tween<double>(begin: 0.55, end: 1.0).animate(curved),
+                  alignment: Alignment.bottomRight,
+                  child: SlideTransition(
+                    position: Tween<Offset>(begin: const Offset(0, 0.55), end: Offset.zero).animate(curved),
+                    child: IgnorePointer(
+                      ignoring: !open || raw < 0.5,
+                      child: Material(
+                        color: item == selected ? _kCyan : const Color(0xFF3DA5C9),
+                        shape: const StadiumBorder(),
+                        elevation: 3,
+                        shadowColor: Colors.black54,
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () => onSelect(item),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(item.icon, size: 19, color: const Color(0xFF06222D)),
+                                const SizedBox(width: 8),
+                                Text(
+                                  item.title,
+                                  style: const TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF06222D),
+                                  ),
                                 ),
-                              ),
+                              ],
                             ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                );
-              }),
+                ),
+              ),
+            ));
+          }
+        }
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            if (menuItems.isNotEmpty)
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.62),
+                child: SingleChildScrollView(
+                  reverse: true,
+                  physics: const BouncingScrollPhysics(),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: menuItems,
+                  ),
+                ),
+              ),
             // 主按钮：方形圆角 ↔ 圆形，图标旋转切换为关闭
             GestureDetector(
               onTap: onToggle,
@@ -1647,6 +1689,16 @@ class _AirQualityViewState extends State<_AirQualityView> {
 
   static const _keys = ['AQI', 'PM2.5', 'PM10', 'O₃', 'NO₂', 'SO₂', 'CO'];
 
+  double? _valueFor(String key, AirQuality air) => switch (key) {
+        'AQI' => air.usAqi ?? air.cnAqi ?? air.europeanAqi,
+        'PM2.5' => air.pm25,
+        'PM10' => air.pm10,
+        'O₃' => air.o3,
+        'NO₂' => air.no2,
+        'SO₂' => air.so2,
+        _ => air.co,
+      };
+
   ({double? value, String unit, String name, String desc}) _infoFor(String key, AirQuality air) {
     switch (key) {
       case 'AQI':
@@ -1664,15 +1716,36 @@ class _AirQualityViewState extends State<_AirQualityView> {
       case 'SO₂':
         return (value: air.so2, unit: 'µg/m³', name: '二氧化硫（SO₂）', desc: '主要来自含硫燃料燃烧，高浓度时会刺激呼吸道和眼睛。');
       default:
-        return (value: air.co, unit: 'mg/m³', name: '一氧化碳（CO）', desc: '含碳燃料不完全燃烧产生的无色无味气体，会降低血液携氧能力。');
+        return (value: air.co, unit: 'µg/m³', name: '一氧化碳（CO）', desc: '含碳燃料不完全燃烧产生的无色无味气体，会降低血液携氧能力。');
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    // 中国天气源只提供「当前实况」的 AQI；逐日预报没有空气质量数据。
-    // 因此非今天一律显示「无可用数据」，绝不能拿今天的数值冒充所选日期。
-    final air = widget.dayIndex == 0 ? widget.data.air : null;
+    // 今天用实况；其他日期用 Open-Meteo 逐小时空气质量求日均（与 Breezy 的逐日空气质量一致）。
+    // 中国天气源只提供当前实况 AQI，因此非今天没有数据时如实显示「无可用数据」。
+    AirQuality? air = widget.dayIndex == 0 ? widget.data.air : null;
+    final airHours = widget.data.airHoursForDate(widget.day.date);
+    if (air == null && airHours.isNotEmpty) {
+      double? avg(double? Function(AirQuality) pick) {
+        final vals = airHours.map((p) => pick(p.air)).whereType<double>().toList();
+        if (vals.isEmpty) return null;
+        return vals.reduce((a, b) => a + b) / vals.length;
+      }
+      final daily = AirQuality(
+        usAqi: avg((a) => a.usAqi),
+        cnAqi: avg((a) => a.cnAqi),
+        europeanAqi: avg((a) => a.europeanAqi),
+        pm10: avg((a) => a.pm10),
+        pm25: avg((a) => a.pm25),
+        co: avg((a) => a.co),
+        no2: avg((a) => a.no2),
+        so2: avg((a) => a.so2),
+        o3: avg((a) => a.o3),
+        pollen: airHours.first.air.pollen,
+      );
+      if (!daily.isEmpty) air = daily;
+    }
     if (air == null || air.isEmpty) {
       return _NoDataList(
         title: '空气质量',
@@ -1785,6 +1858,28 @@ class _AirQualityViewState extends State<_AirQualityView> {
             ],
           ),
         ),
+        if (airHours.isNotEmpty) ...[
+          const _SectionHeading('逐小时空气质量'),
+          Builder(builder: (_) {
+            final vals = <double>[];
+            final labels = <String>[];
+            for (final p in airHours) {
+              final v = _valueFor(_selected, p.air);
+              if (v != null) {
+                vals.add(v);
+                labels.add(_clockText(p.time));
+              }
+            }
+            if (vals.isEmpty) {
+              return const _UnavailableHint(text: '无可用的小时空气质量数据。');
+            }
+            return Container(
+              padding: const EdgeInsets.fromLTRB(10, 14, 10, 8),
+              decoration: BoxDecoration(color: _kCard, borderRadius: BorderRadius.circular(24)),
+              child: _MiniLineChart(values: vals, labels: labels, color: Color(info.color)),
+            );
+          }),
+        ],
         const SizedBox(height: 16),
         const _InfoCard(
           text: 'AQI 等级体系旨在帮助你理解特定区域中空气污染程度，及其对你健康的潜在风险。\n\n本应用采用的等级体系基于世界卫生组织建议，而非本地监管机构，这么做是为了拥有有意义的分类，便于比较不同国家/地区间的污染等级。',
@@ -1853,6 +1948,433 @@ class _AirQualityViewState extends State<_AirQualityView> {
   }
 }
 
+
+/// 花粉详情（对应 Breezy DetailsPollen：主要花粉 + 各花粉浓度与等级网格）。
+class _PollenView extends StatelessWidget {
+  const _PollenView({super.key, required this.data, required this.day, required this.dayIndex});
+  final WeatherData data;
+  final DailyPoint day;
+  final int dayIndex;
+
+  String _concentration(double v) {
+    final text = v >= 100 ? v.round().toString() : (v == v.roundToDouble() ? v.round().toString() : v.toStringAsFixed(1));
+    return '$text 粒/m³';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pollen = data.pollenForDate(day.date);
+    if (pollen == null || !pollen.isValid) {
+      return _NoDataList(
+        title: '花粉',
+        message: '所选日期没有可用的花粉数据。花粉预报由 Open-Meteo 空气质量接口提供（覆盖欧洲等地区），中国天气源暂不提供花粉数据。',
+      );
+    }
+    final valid = kPollenKinds.where((k) => pollen[k.key] != null).toList()
+      ..sort((a, b) => pollenIndexFor(b, pollen[b.key]).compareTo(pollenIndexFor(a, pollen[a.key])));
+    final primary = valid.first;
+    final primaryValue = pollen[primary.key]!;
+    final primaryColor = Color(pollenColorFor(primary, primaryValue));
+
+    return ListView(
+      physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 140),
+      children: [
+        Container(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+          decoration: BoxDecoration(color: _kCard, borderRadius: BorderRadius.circular(28)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('主要花粉', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: _kSub)),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Container(
+                    width: 14,
+                    height: 14,
+                    decoration: BoxDecoration(color: primaryColor, shape: BoxShape.circle),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      primary.name,
+                      style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: _kText),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '${pollenLevelNameFor(primary, primaryValue)} · ${_concentration(primaryValue)}',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: primaryColor),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                '当日花粉浓度为当天逐小时浓度的最大值，等级按 Breezy Weather 的花粉指数阈值换算。',
+                style: TextStyle(fontSize: 13, height: 1.45, color: _kSub),
+              ),
+            ],
+          ),
+        ),
+        const _SectionHeading('花粉详情'),
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+          decoration: BoxDecoration(color: _kCard, borderRadius: BorderRadius.circular(24)),
+          child: Column(
+            children: [
+              for (var i = 0; i < valid.length; i++) ...[
+                if (i > 0) Divider(height: 1, color: Colors.white.withValues(alpha: 0.06)),
+                Builder(builder: (_) {
+                  final kind = valid[i];
+                  final v = pollen[kind.key]!;
+                  final color = Color(pollenColorFor(kind, v));
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Row(
+                      children: [
+                        Container(width: 12, height: 12, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(kind.name, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: _kText)),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${_concentration(v)} – ${pollenLevelNameFor(kind, v)}',
+                                style: const TextStyle(fontSize: 13.5, color: _kSub),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                          decoration: BoxDecoration(color: color.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(10)),
+                          child: Text(
+                            pollenLevelNameFor(kind, v),
+                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: color),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+              ],
+            ],
+          ),
+        ),
+        const _SectionHeading('花粉指数等级'),
+        Container(
+          decoration: BoxDecoration(color: _kCard, borderRadius: BorderRadius.circular(24)),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Column(
+            children: [
+              for (var i = 0; i < kPollenLevelNames.length; i++) ...[
+                if (i > 0) Divider(height: 1, color: Colors.white.withValues(alpha: 0.05)),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 9),
+                  child: Row(
+                    children: [
+                      Container(width: 14, height: 14, decoration: BoxDecoration(color: Color(kPollenLevelColors[i]), shape: BoxShape.circle)),
+                      const SizedBox(width: 10),
+                      Text(kPollenLevelNames[i], style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: _kText)),
+                      const Spacer(),
+                      Text(
+                        i == 0 ? '指数 0' : (i == 1 ? '指数 1 – 24' : (i == 2 ? '25 – 49' : (i == 3 ? '50 – 74' : (i == 4 ? '75 – 99' : '100+')))) ,
+                        style: const TextStyle(fontSize: 14, color: _kSub),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 云量详情（对应 Breezy DetailsCloudCover：当日平均 / 最高 / 最低、逐小时曲线、日照时长、说明与等级）。
+class _CloudCoverView extends StatelessWidget {
+  const _CloudCoverView({super.key, required this.data, required this.day, required this.dayIndex});
+  final WeatherData data;
+  final DailyPoint day;
+  final int dayIndex;
+
+  @override
+  Widget build(BuildContext context) {
+    final hours = _hoursOf(data, day).where((h) => h.cloudCover != null).toList();
+    final values = hours.map((h) => h.cloudCover!.clamp(0, 100).toDouble()).toList();
+    double? avg = day.cloudCoverAvg;
+    double? maxV = day.cloudCoverMax;
+    double? minV = day.cloudCoverMin;
+    if (values.isNotEmpty) {
+      avg ??= _avgOf(values);
+      maxV ??= values.reduce(math.max);
+      minV ??= values.reduce(math.min);
+    } else if (dayIndex == 0 && data.current.cloudCover != null) {
+      avg ??= data.current.cloudCover;
+      maxV ??= data.current.cloudCover;
+      minV ??= data.current.cloudCover;
+    }
+    if (avg == null && values.isEmpty) {
+      return const _NoDataList(title: '云量', message: '所选日期没有可用的云量数据。');
+    }
+    final currentAvg = (avg ?? _avgOf(values)).clamp(0, 100).toDouble();
+    final desc = WeatherUtils.cloudCoverDescription(currentAvg);
+    return ListView(
+      physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 140),
+      children: [
+        Container(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(28),
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF23313D), Color(0xFF2D4152), Color(0xFF3E5568)],
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.cloud_rounded, size: 22, color: _kText),
+                  SizedBox(width: 8),
+                  Text('云量', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: _kText)),
+                ],
+              ),
+              const SizedBox(height: 10),
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: currentAvg),
+                duration: const Duration(milliseconds: 850),
+                curve: Curves.easeOutCubic,
+                builder: (context, v, _) => Text(
+                  '${v.round()}%',
+                  style: const TextStyle(fontSize: 68, fontWeight: FontWeight.w300, color: Colors.white, height: 1.0),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(desc, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: Color(0xFFD3E4EF))),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            Expanded(child: _MetricStat(label: '最高', value: maxV == null ? '无可用数据' : '${maxV.round()}%', caption: '当日云量峰值')),
+            const SizedBox(width: 12),
+            Expanded(child: _MetricStat(label: '最低', value: minV == null ? '无可用数据' : '${minV.round()}%', caption: '当日云量谷值')),
+          ],
+        ),
+        if (day.sunshineSeconds != null) ...[
+          const SizedBox(height: 12),
+          _MetricStat(label: '日照时长', value: Fmt.daylight(day.sunshineSeconds!), caption: '当日阳光直射累计时长'),
+        ],
+        const _SectionHeading('逐小时云量'),
+        if (values.isEmpty)
+          const _UnavailableHint(text: '无可用的小时云量数据。')
+        else
+          Container(
+            padding: const EdgeInsets.fromLTRB(10, 14, 10, 8),
+            decoration: BoxDecoration(color: _kCard, borderRadius: BorderRadius.circular(24)),
+            child: _MiniLineChart(
+              values: values,
+              labels: hours.map((h) => _clockText(h.time)).toList(),
+              color: const Color(0xFF8FB7D9),
+            ),
+          ),
+        const _SectionHeading('关于云量'),
+        const _InfoCard(text: '云量是指天空被云遮挡的平均百分比，与日照时数密切相关。云量越多，到达地面的阳光越少，白天气温通常也越低。'),
+        const _SectionHeading('云量等级'),
+        Container(
+          decoration: BoxDecoration(color: _kCard, borderRadius: BorderRadius.circular(24)),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Column(
+            children: [
+              for (var i = 0; i < WeatherUtils.cloudCoverScale.length; i++) ...[
+                if (i > 0) Divider(height: 1, color: Colors.white.withValues(alpha: 0.05)),
+                Builder(builder: (_) {
+                  final row = WeatherUtils.cloudCoverScale[i];
+                  final active = desc == row.name;
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 9),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 14,
+                          height: 14,
+                          decoration: BoxDecoration(
+                            color: active ? _kCyan : const Color(0xFF8FB7D9).withValues(alpha: 0.55),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Text(row.name, style: TextStyle(fontSize: 15, fontWeight: active ? FontWeight.w800 : FontWeight.w600, color: _kText)),
+                        const Spacer(),
+                        Text(_cloudRange(row.from, row.to), style: const TextStyle(fontSize: 14, color: _kSub)),
+                      ],
+                    ),
+                  );
+                }),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _cloudRange(double from, double to) {
+    String f(double v) => v == v.roundToDouble() ? v.round().toString() : v.toStringAsFixed(1);
+    if (to >= 100) return '${f(from)}% – 100%';
+    return '${f(from)}% – ${f(to)}%';
+  }
+}
+
+/// 能见度详情（对应 Breezy DetailsVisibility：当日均值 / 最高 / 最低、逐小时曲线、说明与等级）。
+class _VisibilityView extends StatelessWidget {
+  const _VisibilityView({super.key, required this.data, required this.day, required this.dayIndex});
+  final WeatherData data;
+  final DailyPoint day;
+  final int dayIndex;
+
+  @override
+  Widget build(BuildContext context) {
+    final hours = _hoursOf(data, day).where((h) => h.visibility != null).toList();
+    final values = hours.map((h) => h.visibility!).toList();
+    double? avg = day.visibilityAvg;
+    double? maxV = day.visibilityMax;
+    double? minV = day.visibilityMin;
+    if (values.isNotEmpty) {
+      avg ??= _avgOf(values);
+      maxV ??= values.reduce(math.max);
+      minV ??= values.reduce(math.min);
+    } else if (dayIndex == 0 && data.current.visibility != null) {
+      avg ??= data.current.visibility;
+      maxV ??= data.current.visibility;
+      minV ??= data.current.visibility;
+    }
+    if (avg == null && values.isEmpty) {
+      return const _NoDataList(title: '能见度', message: '所选日期没有可用的能见度数据。');
+    }
+    final currentAvg = avg ?? _avgOf(values);
+    final desc = WeatherUtils.visibilityDescription(currentAvg);
+    return ListView(
+      physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 140),
+      children: [
+        Container(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(28),
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF1D2C38), Color(0xFF284451), Color(0xFF3A6470)],
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.visibility_rounded, size: 22, color: _kText),
+                  SizedBox(width: 8),
+                  Text('能见度', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: _kText)),
+                ],
+              ),
+              const SizedBox(height: 10),
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: currentAvg),
+                duration: const Duration(milliseconds: 850),
+                curve: Curves.easeOutCubic,
+                builder: (context, v, _) => Text(
+                  Fmt.visibility(v),
+                  style: const TextStyle(fontSize: 56, fontWeight: FontWeight.w300, color: Colors.white, height: 1.05),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(desc, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: Color(0xFFD3E4EF))),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            Expanded(child: _MetricStat(label: '最高', value: maxV == null ? '无可用数据' : Fmt.visibility(maxV), caption: '当日能见度峰值')),
+            const SizedBox(width: 12),
+            Expanded(child: _MetricStat(label: '最低', value: minV == null ? '无可用数据' : Fmt.visibility(minV), caption: '当日能见度谷值')),
+          ],
+        ),
+        const _SectionHeading('逐小时能见度'),
+        if (values.isEmpty)
+          const _UnavailableHint(text: '无可用的小时能见度数据。')
+        else
+          Container(
+            padding: const EdgeInsets.fromLTRB(10, 14, 10, 8),
+            decoration: BoxDecoration(color: _kCard, borderRadius: BorderRadius.circular(24)),
+            child: _MiniLineChart(
+              values: values.map((v) => v / 1000).toList(),
+              labels: hours.map((h) => _clockText(h.time)).toList(),
+              color: const Color(0xFF6FBFD8),
+            ),
+          ),
+        const _SectionHeading('关于能见度'),
+        const _InfoCard(text: '能见度表示你可以清楚看到建筑物、山丘等物体的最远距离。能见度会受到降水、雾、灰尘、烟或霾的影响。'),
+        const _SectionHeading('能见度等级'),
+        Container(
+          decoration: BoxDecoration(color: _kCard, borderRadius: BorderRadius.circular(24)),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Column(
+            children: [
+              for (var i = 0; i < WeatherUtils.visibilityScale.length; i++) ...[
+                if (i > 0) Divider(height: 1, color: Colors.white.withValues(alpha: 0.05)),
+                Builder(builder: (_) {
+                  final row = WeatherUtils.visibilityScale[i];
+                  final active = desc == row.name;
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 9),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 14,
+                          height: 14,
+                          decoration: BoxDecoration(
+                            color: active ? _kCyan : const Color(0xFF6FBFD8).withValues(alpha: 0.55),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Text(row.name, style: TextStyle(fontSize: 15, fontWeight: active ? FontWeight.w800 : FontWeight.w600, color: _kText)),
+                        const Spacer(),
+                        Text(_visibilityRange(row.from, row.to), style: const TextStyle(fontSize: 14, color: _kSub)),
+                      ],
+                    ),
+                  );
+                }),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _visibilityRange(double from, double to) {
+    String km(double m) {
+      final v = m / 1000;
+      return v == v.roundToDouble() ? '${v.round()} km' : '${v.toStringAsFixed(1)} km';
+    }
+    if (to == double.infinity) return '${km(from)} 以上';
+    if (from == 0) return '${km(to)} 以下';
+    return '${km(from)} – ${km(to)}';
+  }
+}
 
 /// 详情页统一「无可用数据」占位：不显示任何编造的 0 / 默认值。
 class _NoDataList extends StatelessWidget {
@@ -2449,14 +2971,20 @@ class _HumidityView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cur = data.current;
-    final hum = (cur.humidity ?? 0).clamp(0, 100).toDouble();
-    final dewC = cur.dewPoint ?? dewPointApprox(cur.temp, cur.humidity);
     final hours = _hoursOf(data, day);
     final humVals = hours.where((h) => h.humidity != null).map((h) => h.humidity!).toList();
     final dewVals = hours
         .where((h) => h.dewPoint != null || dewPointApprox(h.temp, h.humidity) != null)
         .map((h) => h.dewPoint ?? dewPointApprox(h.temp, h.humidity)!)
         .toList();
+    final hum = ((dayIndex == 0 ? cur.humidity : (day.humidityAvg ?? (humVals.isNotEmpty ? _avgOf(humVals) : null))) ??
+            cur.humidity ?? 0)
+        .clamp(0, 100)
+        .toDouble();
+    final dewC = dayIndex == 0
+        ? (cur.dewPoint ?? dewPointApprox(cur.temp, cur.humidity))
+        : (day.dewPointAvg ?? (dewVals.isNotEmpty ? _avgOf(dewVals) : null));
+    final tempForDay = dayIndex == 0 ? cur.temp : (hours.isNotEmpty ? (hours.first.temp ?? cur.temp) : cur.temp);
 
     return ListView(
       physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
@@ -2536,9 +3064,9 @@ class _HumidityView extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: _MetricStat(
-                label: '当前气温',
-                value: Fmt.temp(cur.temp, settings.tempUnit),
-                caption: '体感 ${Fmt.temp(cur.apparentTemp, settings.tempUnit)}',
+                label: dayIndex == 0 ? '当前气温' : '当日气温',
+                value: Fmt.temp(tempForDay, settings.tempUnit),
+                caption: dayIndex == 0 ? '体感 ${Fmt.temp(cur.apparentTemp, settings.tempUnit)}' : '取当日首个小时气温',
               ),
             ),
           ],
@@ -2589,7 +3117,12 @@ class _PressureView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = dayIndex == 0 ? data.current.pressure : null;
+    final hours = _hoursOf(data, day);
+    final pHours = hours.where((h) => h.pressure != null).toList();
+    final hourVals = pHours.map((h) => h.pressure!).toList();
+    final double? p = (dayIndex == 0 ? data.current.pressure : null) ??
+        day.pressureAvg ??
+        (hourVals.isNotEmpty ? _avgOf(hourVals) : null);
     if (p == null) {
       return _NoDataList(
         title: '气压',
@@ -2598,10 +3131,7 @@ class _PressureView extends StatelessWidget {
     }
     final converted = Fmt.pressure(p, settings.pressureUnit).split(' ');
     final frac = ((p - 950) / 100).clamp(0.0, 1.0);
-    final hours = _hoursOf(data, day);
-    // 当前数据模型尚未提供逐小时气压序列，这里只用实时气压与估算趋势展示。
-    const List<double> vals = [];
-    const double trend = 0;
+    final vals = hourVals.map((v) => Fmt.convertPressure(v, settings.pressureUnit)).toList();
 
     return ListView(
       physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
@@ -2661,13 +3191,13 @@ class _PressureView extends StatelessWidget {
         ),
         const SizedBox(height: 14),
         if (vals.isNotEmpty) ...[
-          const SizedBox(height: 14),
+          const _SectionHeading('逐小时气压'),
           Container(
             padding: const EdgeInsets.fromLTRB(10, 14, 10, 8),
             decoration: BoxDecoration(color: _kCard, borderRadius: BorderRadius.circular(24)),
             child: _MiniLineChart(
               values: vals,
-              labels: hours.map((h) => _clockText(h.time)).toList(),
+              labels: pHours.map((h) => _clockText(h.time)).toList(),
               color: const Color(0xFF4D9BA8),
             ),
           ),

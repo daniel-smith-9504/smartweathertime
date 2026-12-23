@@ -178,4 +178,28 @@ void main() {
       expect(advice[3].detail, contains('适宜晾晒'));
     });
   });
+
+  group('云量与能见度等级（Breezy 阈值）', () {
+    test('云量分档', () {
+      expect(WeatherUtils.cloudCoverDescription(0), '晴空');
+      expect(WeatherUtils.cloudCoverDescription(12.4), '晴空');
+      expect(WeatherUtils.cloudCoverDescription(12.5), '大部晴朗');
+      expect(WeatherUtils.cloudCoverDescription(37.5), '局部多云');
+      expect(WeatherUtils.cloudCoverDescription(62.5), '大部多云');
+      expect(WeatherUtils.cloudCoverDescription(87.5), '阴天');
+      expect(WeatherUtils.cloudCoverDescription(100), '阴天');
+      expect(WeatherUtils.cloudCoverDescription(null), '无可用数据');
+    });
+
+    test('能见度分档', () {
+      expect(WeatherUtils.visibilityDescription(null), '无可用数据');
+      expect(WeatherUtils.visibilityDescription(500), '极差');
+      expect(WeatherUtils.visibilityDescription(999), '极差');
+      expect(WeatherUtils.visibilityDescription(1000), '差');
+      expect(WeatherUtils.visibilityDescription(4000), '一般');
+      expect(WeatherUtils.visibilityDescription(10000), '好');
+      expect(WeatherUtils.visibilityDescription(20000), '清晰');
+      expect(WeatherUtils.visibilityDescription(40000), '极佳');
+    });
+  });
 }

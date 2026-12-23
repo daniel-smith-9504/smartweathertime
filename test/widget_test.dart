@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smartweathertime/app.dart';
 import 'package:smartweathertime/models/app_settings.dart';
+import 'package:smartweathertime/models/weather.dart';
 import 'package:smartweathertime/services/storage.dart';
 import 'package:smartweathertime/state/app_state.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
@@ -375,6 +376,30 @@ void main() {
     expect(find.text('01:30'), findsOneWidget);
 
     expect(find.textContaining('选择时长后开始计时'), findsWidgets);
+    await unmount(tester);
+  });
+
+  testWidgets('天气预警：主页显示预警卡片，点击可查看完整预警内容', (tester) async {
+    final weather = FakeWeatherService(results: [
+      buildSampleWeather().copyWith(alerts: const [
+        WeatherAlert(
+          alertId: 'a1',
+          headline: '霍州市气象台发布大风黄色预警信号',
+          description: '预计未来 12 小时内霍州市部分乡镇将出现 7 级以上大风，请注意防范。',
+          severity: 'moderate',
+          color: 0xFFF4CF00,
+        ),
+      ]),
+    ]);
+    await pumpApp(tester, weather: weather);
+    expect(find.text('霍州市气象台发布大风黄色预警信号'), findsOneWidget);
+    await tester.ensureVisible(find.text('霍州市气象台发布大风黄色预警信号'));
+    await tester.tap(find.text('霍州市气象台发布大风黄色预警信号'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(find.text('天气预警'), findsWidgets);
+    expect(find.textContaining('7 级以上大风'), findsWidgets);
+    expect(find.text('黄色预警'), findsWidgets);
     await unmount(tester);
   });
 }

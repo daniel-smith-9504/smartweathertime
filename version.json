@@ -1,6 +1,6 @@
 {
-  "versionName": "1.10.0",
-  "versionCode": 15,
-  "apkUrl": "https://github.com/daniel-smith-9504/smartweathertime/releases/download/v1.10.0/qingshi-v1.10.0.apk",
-  "notes": "日历补全改革开放纪念日等百余个节日与纪念日；计时器支持按秒设置；4×2 桌面小组件按 Breezy ClockDayWeek 卡片重做：大时钟、日期农历、城市温度与未来 5 天预报。"
+  "versionName": "1.11.0",
+  "versionCode": 16,
+  "apkUrl": "https://github.com/daniel-smith-9504/smartweathertime/releases/download/v1.11.0/qingshi-v1.11.0.apk",
+  "notes": "天气模块按 Breezy 补齐：天气预警、花粉、能见度、云量、逐小时空气质量与气压、Open-Meteo 16 天与完整逐日指标；主页新增预警、分钟级降水、降水/花粉/能见度卡片，详情目录扩展至 11 项。"
 }

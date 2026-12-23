@@ -1,6 +1,6 @@
 {
-  "versionName": "1.9.0",
-  "versionCode": 14,
-  "apkUrl": "https://github.com/daniel-smith-9504/smartweathertime/releases/download/v1.9.0/qingshi-v1.9.0.apk",
-  "notes": "新增自动检查更新：进入应用时仅在顶部提示新版本，用户点击更新后经 GH-Proxy 镜像后台下载 GitHub Releases 安装包，并支持应用内直接安装。"
+  "versionName": "1.10.0",
+  "versionCode": 15,
+  "apkUrl": "https://github.com/daniel-smith-9504/smartweathertime/releases/download/v1.10.0/qingshi-v1.10.0.apk",
+  "notes": "日历补全改革开放纪念日等百余个节日与纪念日；计时器支持按秒设置；4×2 桌面小组件按 Breezy ClockDayWeek 卡片重做：大时钟、日期农历、城市温度与未来 5 天预报。"
 }

@@ -4,6 +4,8 @@
 
 在 Android 上（v1.1.0 新增），晴时进一步接入了系统级后台能力：**锁屏 / 后台也能响的系统闹钟**、参考 Breezy Weather 的**天气常驻通知**与 **4×2 桌面小组件**，并内置一套类似 [Don't kill my app!](https://dontkillmyapp.com) 的**后台运行保护引导页**，帮助用户在小米、华为、OPPO、vivo、三星等厂商系统里给应用放行。
 
+**v1.10.0：日历补全节日与纪念日；计时器支持按秒设置；桌面 4×2 小组件按 Breezy `ClockDayWeek` 卡片一比一重做。** 日历接入 `lunar` 包内置的百余个公历 / 农历非正式节日与纪念日，并补充 **12 月 18 日改革开放纪念日**、国家宪法日、南京大屠杀死难者国家公祭日、烈士纪念日、抗战胜利纪念日、澳门回归纪念日等；月历格子显示短标签，选中日期卡片列出完整名称。小组件改为白色大圆角卡片：左侧大时钟、右上当前天气图标、第二行「日期周几 + 农历 · 城市 当前温度」，下方 5 列展示今天起未来 5 天的周几、Breezy 夜间天气图标与高低温，点击卡片打开应用。计时器预设加入 30 秒，自定义时长可分别增减分与秒（精确到 1 秒，最长 3 小时）。
+
 **v1.9.0：新增应用内自动检查更新。** APK 不再存进 Git 仓库，统一发布到 [GitHub Releases](https://github.com/daniel-smith-9504/smartweathertime/releases)；仓库根目录的 [`version.json`](version.json) 记录最新版本号、安装包地址与更新说明。应用每次进入时只通过 [GH-Proxy.com](https://gh-proxy.com) 镜像读取一次版本清单，发现新版本仅在顶部弹出一条小提示；是否更新由用户决定，点击「更新」后才在后台经镜像下载 Releases 里的 APK，下载完成后点「安装」即可升级，关闭提示后本次启动不再打扰。设置页也可手动检查更新。
 
 **v1.8.3：去掉 IP 定位服务与系统通知里的说明小字，默认天气接口改为中国天气。**
@@ -52,8 +54,8 @@
 ### 📅 日历
 
 - 月视图（周一开头），左右切换月份、横向滑动翻月、点击年月快速选择、一键回到今天。
-- 每个日期格子内置 **农历、二十四节气、公历/农历节日** 标签（冬至、平安夜、圣诞节、元旦……）与日程圆点。
-- 选中日期详情：农历、干支生肖、星座、距下一个节气的倒计时、传统**宜忌**。
+- 每个日期格子内置 **农历、二十四节气、公历/农历节日与纪念日** 标签（v1.10.0 补全：改革开放纪念日、国家宪法日、国家公祭日、烈士纪念日、抗战胜利纪念日、国际博物馆日、全国生态日、世界读书日、母亲节 / 父亲节、感恩节等百余个条目）与日程圆点；长名称在格子中显示短标签。
+- 选中日期详情：农历、干支生肖、星座、距下一个节气的倒计时、完整的节日与纪念日标签、传统**宜忌**。
 - 当日日程增删改：标题、全天开关、时间选择、8 种颜色标签、备注；删除后提供**撤销**。
 - 「X 月日程」一览，本月安排一目了然。
 
@@ -61,7 +63,7 @@
 
 - **世界时钟**：本地大表盘 + 已添加城市卡片（日期、时刻、时差、昼夜），默认预置东京 / 伦敦 / 纽约，可搜索全球主要城市添加、移除。
 - **秒表**：开始 / 暂停 / 继续、计次（单圈与总计自动标注最快 / 最慢圈）、重置。
-- **计时器**：1 / 3 / 5 / 10 / 15 / 25 / 45 分钟与 1 小时预设，自定义 ±1 分钟，圆环进度，暂停 / 继续 / 加 1 分钟 / 取消。
+- **计时器**：30 秒、1 / 3 / 5 / 10 / 15 / 25 / 45 分钟与 1 小时预设；自定义时长（v1.10.0）可分别增减分与秒，精确到 1 秒，最长 3 小时；圆环进度，暂停 / 继续 / 加 1 分钟 / 取消。
 - **闹钟**：仅一次、工作日、每天、周末或自选星期；时间选择对话框、备注标签、开关；支持稍后提醒（5 分钟）。
 - **Android 系统闹钟（v1.1.0）**：闹钟交给系统 `AlarmManager`（`setAlarmClock`）调度，锁屏、退到后台、划掉界面后都会准时响铃；响铃时点亮屏幕并弹出全屏闹钟界面（Android 14+ 需允许全屏通知），播放系统闹钟铃声与震动，支持「稍后提醒 5 分钟 / 停止」。
 - **计时器后台到点全屏弹出（v1.4.0）**：开始计时即把结束时刻登记到原生 `AlarmManager`，退出应用或划掉界面后仍准时触发；到点直接弹出全屏「⏳ 晴时计时器」并响铃，支持「稍后提醒 5 分钟 / 停止」；重新打开应用会从原生快照恢复仍在运行的计时器。
@@ -70,7 +72,7 @@
 ### 🔔 Android 原生后台能力（v1.1.0 新增，参考 Breezy Weather）
 
 - **天气常驻通知**：前台服务维持一条低打扰的常驻通知，实时显示当前城市、温度、天气现象、高低温、空气质量与更新时间，带「刷新」按钮；约每 30 分钟（服务内每 10 分钟检查，数据超过 25 分钟视为过期）自动向 Open-Meteo 拉取最新数据，通知底部会标注当前数据来源。可在「设置 → 后台运行与通知 → 天气常驻通知」随时关闭。若在应用内选择了「中国天气」，通知与小组件仍会同步应用内刷新后的数据，但后台定时自动刷新目前仅支持 Open-Meteo。
-- **桌面小组件（4×2）**：Breezy 风格的蓝天下拉渐变小卡片，展示城市、当前温度、天气图标与文案、高低温、空气质量与更新时间，点击打开应用，点击右上角可立即刷新；支持在「设置 → 后台运行与通知 → 桌面小组件」一键请求固定到桌面（不支持的桌面会提示长按桌面手动添加）。
+- **桌面小组件（4×2，v1.10.0 重做）**：对齐 Breezy Weather `ClockDayWeek` 白色圆角卡片——大时钟（跟随城市时区自动走时）、右上当前天气图标、日期周几 + 农历 + 城市与当前温度，下方 5 列未来 5 天（今天 / 周几、夜间天气图标、高低温，天气图标取自 Breezy Weather 资源）；点击打开应用。支持在「设置 → 后台运行与通知 → 桌面小组件」一键请求固定到桌面（不支持的桌面会提示长按桌面手动添加）。
 - **后台运行保护引导页（Don't kill my app）**：按「允许通知 → 忽略电池优化 → 允许全屏闹钟提醒 → 允许自启动与后台运行 → 允许后台弹出界面（显示在其他应用上层） → 最近任务界面加锁」六步给出可操作清单，实时检测每一项的授权状态；其中「允许后台弹出界面」对应 Android 的「显示在其他应用上层」特殊权限（`SYSTEM_ALERT_WINDOW`），授权后应用在后台也能直接拉起全屏提醒界面（亮屏时无需用户再点通知）；根据机型自动匹配小米 / 红米（MIUI · HyperOS）、华为 / 荣耀、OPPO / 一加 / realme、vivo / iQOO、三星、魅族、原生 Android 的厂商设置路径，并可一键跳转到系统对应页或 dontkillmyapp.com 对应厂商说明页。
 - **开机自恢复**：开机、时间 / 时区变更、应用更新或精确闹钟权限变化后自动重新调度闹钟并恢复常驻服务。
 - **设置页状态面板**：「设置 → 后台运行与通知」集中展示通知权限、电池优化、系统闹钟与全屏提醒、后台弹出界面、自启动 / 后台运行、桌面小组件、常驻服务七项状态，并提供天气常驻通知总开关。
@@ -180,7 +182,7 @@ python3 -m http.server 8765 --directory build/web
 
 ```bash
 flutter analyze   # 0 issues
-flutter test      # 145 个单元测试与组件测试
+flutter test      # 150 个单元测试与组件测试
 ```
 
 ---
@@ -208,7 +210,7 @@ flutter test      # 145 个单元测试与组件测试
 | 后台直启全屏界面（v1.4.0） | `AlarmRing.launchDirect()`：Android 14+ 用 `ActivityOptions.setPendingIntentBackgroundActivityStartMode(ALLOWED)`，配合 `SYSTEM_ALERT_WINDOW`「显示在其他应用上层」权限与高优先级全屏通知，在亮屏 / 锁屏时直接弹出提醒界面 | `AlarmRing.kt`、`AlarmRingActivity.kt` |
 | 稍后提醒 / 停止 | 响铃界面的操作写入 `NativeStore` 待办队列并立即重排下一次闹钟；应用回到前台时 `AppState.syncWithNativeOnResume()` 合并回 Dart 状态并持久化 | `AlarmRingActivity.kt`、`NativeStore.kt`、`lib/state/app_state.dart` |
 | 天气常驻通知 | 前台服务（`foregroundServiceType="specialUse"`）持有低打扰常驻通知，每 10 分钟检查一次、数据超过 25 分钟用 Open-Meteo 刷新并更新通知；通知文案读取应用同步的 `api` / `sourceLabel`，选择「中国天气」时不覆盖应用内数据 | `WeatherKeepAliveService.kt`、`WeatherNative.kt`、`WeatherUi.kt` |
-| 桌面小组件 4×2 | `AppWidgetProvider` + `RemoteViews`，30 分钟系统心跳 + 过期自动拉取；点击卡片打开应用、点击刷新图标立即更新 | `WeatherWidgetProvider.kt`、`ActionReceiver.kt`、`res/layout/widget_weather.xml` |
+| 桌面小组件 4×2 | `AppWidgetProvider` + `RemoteViews`，Breezy `ClockDayWeek` 同款布局：`TextClock` 自动走时（城市时区）、日期/农历、当前温度、未来 5 天预报与 Breezy 天气图标；30 分钟系统心跳 + 过期自动拉取；点击卡片打开应用 | `WeatherWidgetProvider.kt`、`WeatherUi.kt`、`ActionReceiver.kt`、`res/layout/widget_weather.xml`、`res/drawable-nodpi/weather_*.png` |
 | Don't kill my app 引导 | 引导页六步清单（新增「允许后台弹出界面」）+ 厂商自带管理页的 Intent 跳转 + dontkillmyapp.com 说明页 | `lib/screens/weather/background_guide_page.dart`、`NativeBridge.kt` |
 | 开机自恢复 | 监听 `BOOT_COMPLETED`、`TIME_SET`、`TIMEZONE_CHANGED`、`MY_PACKAGE_REPLACED`、`SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED` 重新排程 | `BootReceiver.kt` |
 | Dart ↔ 原生桥接 | `MethodChannel("com.smartweathertime/native")`：状态查询、权限/设置页跳转（含 `openOverlaySettings`）、闹钟同步、天气载荷同步、常驻服务开关、待办操作消费、计时器调度 / 取消 / 快照（`scheduleTimer` / `cancelTimer` / `getTimer`）、日程提醒同步（`syncEventReminders`） | `lib/services/native_bridge.dart`、`NativeBridge.kt` |
@@ -304,9 +306,10 @@ android/app/src/main/
 │   ├── ActionReceiver.kt     # 小组件/通知「刷新」动作
 │   └── BootReceiver.kt       # 开机、时间/时区变化、应用更新后的自动恢复
 └── res/
-    ├── layout/widget_weather.xml     # 小组件布局
+    ├── layout/widget_weather.xml     # 4×2 小组件布局（Breezy ClockDayWeek 同款）
     ├── xml/weather_widget_info.xml   # 小组件元数据（4×2、30 分钟心跳、可缩放）
-    ├── drawable/                     # 小组件/响铃渐变背景、按钮、通知小图标
+    ├── drawable/                     # 小组件背景、按钮、通知小图标
+    ├── drawable-nodpi/               # Breezy Weather 天气图标（v1.10.0 小组件使用）
     └── values/strings.xml、styles.xml # 小组件描述、AlarmRingTheme
 test/
 ├── helpers.dart              # 示例天气数据、离线 http 客户端、FakeWeatherService / FakeGeoService
@@ -395,13 +398,14 @@ test/
 
 ## 📄 许可
 
-应用源码以 MIT 许可开源。第三方数据与依赖遵循各自许可：Open-Meteo（CC BY 4.0）、中国天气（数据来自北京天气 / 彩云天气 / 中国环境监测总站，经小米天气接口；接口与解析行为参考 Breezy Weather，LGPL-3.0）、`lunar`、`timezone`、`http`、`shared_preferences`、`intl`、`material_ui`、`cupertino_icons`。
+应用源码以 MIT 许可开源。第三方数据与依赖遵循各自许可：Open-Meteo（CC BY 4.0）、中国天气（数据来自北京天气 / 彩云天气 / 中国环境监测总站，经小米天气接口；接口与解析行为参考 Breezy Weather，LGPL-3.0）、`lunar`、`timezone`、`http`、`shared_preferences`、`intl`、`material_ui`、`cupertino_icons`。桌面小组件天气图标来自 [Breezy Weather](https://github.com/breezy-weather/breezy-weather)（LGPL-3.0）。
 
 ---
 
 ## 🗒 版本记录
 
-- **v1.9.0**（当前）：新增应用内检查更新——仓库根 `version.json` 作为版本清单，进入应用时通过 GH-Proxy.com 镜像检查一次，有新版本仅在顶部弹出小提示，不自动下载、不强制更新；用户点击「更新」后由 Android `DownloadManager` 在后台经 GH-Proxy 镜像下载 GitHub Releases 中的 APK（镜像失败自动回退直连），下载完成后可在顶部提示条或设置页点击「安装」调起系统安装器（含「安装未知应用」授权引导）。APK 不再存进 Git 仓库，`.gitignore` 忽略 `*.apk` 与 `release/`，历史 `release/` 目录已从仓库清理并改写提交历史；新增更新服务、状态机与顶部提示条测试（145 个测试）。
+- **v1.10.0**（当前）：日历补全节日与纪念日——读取 `lunar` 包的 `getOtherFestivals()`（百余个公历 / 农历非正式节日、纪念日、国际日），并补充 12 月 18 日改革开放纪念日、国家宪法日、南京大屠杀死难者国家公祭日、抗战胜利纪念日、国家扶贫日、澳门回归纪念日、全国科技工作者日、全国生态日、国际博物馆日、学雷锋纪念日等；月历格子使用短标签 + 省略号避免溢出，选中日期卡片展示完整节日列表；计时器支持按秒设置（新增 30 秒预设，自定义时长可分别增减分与秒，精确到 1 秒、最长 3 小时，显示与原生调度同步支持秒）；4×2 桌面小组件按 Breezy Weather `ClockDayWeek` 卡片重写：白色 16dp 圆角卡片、56sp 大时钟（`TextClock` 城市时区自动走时）、右上 56dp 当前天气图标、14sp 日期周几 + 农历 + 城市当前温度、5 列未来 5 天夜间图标与 `高°/低°`，图标直接从 Breezy Weather 资源引入；Dart 原生载荷新增 `timeZone` / `lunarText` / `daily`（5 天）并在 Open-Meteo 原生刷新中同步更新；新增计时器与小组件载荷测试。
+- **v1.9.0**：新增应用内检查更新——仓库根 `version.json` 作为版本清单，进入应用时通过 GH-Proxy.com 镜像检查一次，有新版本仅在顶部弹出小提示，不自动下载、不强制更新；用户点击「更新」后由 Android `DownloadManager` 在后台经 GH-Proxy 镜像下载 GitHub Releases 中的 APK（镜像失败自动回退直连），下载完成后可在顶部提示条或设置页点击「安装」调起系统安装器（含「安装未知应用」授权引导）。APK 不再存进 Git 仓库，`.gitignore` 忽略 `*.apk` 与 `release/`，历史 `release/` 目录已从仓库清理并改写提交历史；新增更新服务、状态机与顶部提示条测试（145 个测试）。
 - **v1.8.3**：设置页 IP 定位服务隐藏选项说明、接口地址与底部提示段落；Android 常驻通知去掉「未来一小时无降水」摘要与「数据来自…」小字，只保留城市天气、最高/最低温、更新时间与刷新按钮；桌面小组件无数据时不再补「数据来自…」小字；新建用户默认天气接口改为「中国天气」（旧设置仍保留用户选择）；同步更新测试。
 - **v1.8.2**：设置页天气数据源选项隐藏说明段落、接口地址与底部提示小字，只保留选项名称与标签；修复主页超大温度右侧单位写死 `°C` 的问题，切换华氏度后同步显示 `°F`，供热度日也按所选温标换算显示；新增华氏度与设置页文案回归测试（140 个测试）。
 - **v1.8.1**：按验收反馈修正——① 空气质量、紫外线、气压、降水量、风况、湿度、日月升落等缺少数据时统一显示「无可用数据」，且空气质量详情按所选日期判断可用性，非今天不再复用今天的 AQI；② 修复太阳 / 月亮卡片弧线方向（画出地平线以上的拱形），重做紫外线花瓣卡片布局（标题、数值与彩色圆点完整收进花瓣内）；③ 中国天气源逐小时 / 逐日体感温度按气温、风速与湿度估算（实况 `feelsLike` 与气温完全相同时同样估算），详情「实际温度 / 体感温度」切换、逐小时曲线与主页体感显示均有实际差异，并注明为估算值；更新中国天气解析测试。

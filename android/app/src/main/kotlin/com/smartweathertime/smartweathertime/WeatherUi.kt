@@ -94,6 +94,19 @@ object WeatherUi {
         else -> "严重污染"
     }
 
+    /** 与 Breezy Weather 一致的天气图标（按 WMO 天气代码与昼夜选择）。 */
+    fun weatherIconRes(code: Int, isDay: Boolean): Int = when (code) {
+        0 -> if (isDay) R.drawable.weather_clear_day else R.drawable.weather_clear_night
+        1, 2 -> if (isDay) R.drawable.weather_partly_cloudy_day else R.drawable.weather_partly_cloudy_night
+        3 -> R.drawable.weather_cloudy
+        45, 48 -> R.drawable.weather_fog
+        51, 53, 55, 61, 63, 65, 80, 81, 82 -> R.drawable.weather_rain
+        56, 57, 66, 67 -> R.drawable.weather_sleet
+        71, 73, 75, 77, 85, 86 -> R.drawable.weather_snow
+        95, 96, 99 -> R.drawable.weather_thunderstorm
+        else -> R.drawable.weather_cloudy
+    }
+
     /** 按载荷里的温标格式化温度，例如 "13°"。 */
     fun fmtTemp(value: Double, unit: String): String {
         val t = if (unit == "fahrenheit") value * 9 / 5 + 32 else value
@@ -183,49 +196,65 @@ object WeatherUi {
             Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val refresh = PendingIntent.getBroadcast(
-            c,
-            201,
-            Intent(c, ActionReceiver::class.java).setAction(ActionReceiver.ACTION_REFRESH),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
         views.setOnClickPendingIntent(R.id.widget_root, open)
-        views.setOnClickPendingIntent(R.id.widget_refresh, refresh)
 
-        val p = NativeStore.payload(c)
-        if (p == null) {
-            views.setTextViewText(R.id.widget_city, "晴时")
-            views.setTextViewText(R.id.widget_temp, "--")
-            views.setTextViewText(R.id.widget_emoji, "⛅")
-            views.setTextViewText(R.id.widget_desc, "轻触获取实时天气")
-            views.setTextViewText(R.id.widget_range, "")
-            views.setTextViewText(R.id.widget_meta, "天气 · 日历 · 时钟")
-            return views
+        val p = NativeStore.payload(c) ?: return views
+        val tz = p.optString("timeZone", "")
+        if (tz.isNotEmpty()) {
+            try {
+                // TextClock 自行走时；时区跟随当前城市。
+                views.setString(R.id.widget_clock, "setTimeZone", tz)
+                views.setString(R.id.widget_date, "setTimeZone", tz)
+            } catch (_: Exception) {
+            }
         }
+
         val unit = p.optString("tempUnit", "celsius")
         val hasTemp = p.has("temp") && !p.isNull("temp")
         val code = if (p.has("weatherCode")) p.optInt("weatherCode", -1) else -1
         val isDay = p.optBoolean("isDay", true)
+        if (code >= 0) views.setImageViewResource(R.id.widget_current_icon, weatherIconRes(code, isDay))
 
-        views.setTextViewText(R.id.widget_city, p.optString("cityName", "天气"))
-        views.setTextViewText(R.id.widget_temp, if (hasTemp) fmtTemp(p.optDouble("temp", 0.0), unit) else "--")
-        views.setTextViewText(R.id.widget_emoji, emoji(code, isDay))
-        views.setTextViewText(R.id.widget_desc, if (code >= 0) weatherLabel(code) else p.optString("label", "天气"))
-        val range = if (p.has("hi") && p.has("lo") && !p.isNull("hi") && !p.isNull("lo")) {
-            "↑${fmtTemp(p.optDouble("hi", 0.0), unit)}  ↓${fmtTemp(p.optDouble("lo", 0.0), unit)}"
-        } else {
-            ""
-        }
-        views.setTextViewText(R.id.widget_range, range)
+        val lunar = p.optString("lunarText", "")
+        views.setTextViewText(R.id.widget_lunar, if (lunar.isEmpty()) "" else " – $lunar")
 
-        val meta = mutableListOf<String>()
-        if (p.has("aqi") && !p.isNull("aqi")) {
-            val aqi = p.optDouble("aqi", 0.0)
-            if (!aqi.isNaN()) meta.add("空气质量 ${aqiLevel(aqi)} ${aqi.roundToInt()}")
+        val city = p.optString("cityName", "天气")
+        val cityTemp = if (hasTemp) "$city ${fmtTemp(p.optDouble("temp", 0.0), unit)}" else city
+        views.setTextViewText(R.id.widget_city_temp, cityTemp)
+
+        val daily = p.optJSONArray("daily")
+        val weekIds = intArrayOf(
+            R.id.widget_week_1, R.id.widget_week_2, R.id.widget_week_3, R.id.widget_week_4, R.id.widget_week_5
+        )
+        val iconIds = intArrayOf(
+            R.id.widget_icon_1, R.id.widget_icon_2, R.id.widget_icon_3, R.id.widget_icon_4, R.id.widget_icon_5
+        )
+        val tempIds = intArrayOf(
+            R.id.widget_temp_1, R.id.widget_temp_2, R.id.widget_temp_3, R.id.widget_temp_4, R.id.widget_temp_5
+        )
+        for (i in 0 until 5) {
+            val day = daily?.optJSONObject(i)
+            if (day == null) {
+                views.setTextViewText(weekIds[i], "")
+                views.setTextViewText(tempIds[i], "")
+                views.setViewVisibility(iconIds[i], android.view.View.GONE)
+                continue
+            }
+            views.setViewVisibility(iconIds[i], android.view.View.VISIBLE)
+            views.setTextViewText(weekIds[i], day.optString("label", ""))
+            val hi = if (day.has("hi") && !day.isNull("hi")) day.optDouble("hi", Double.NaN) else Double.NaN
+            val lo = if (day.has("lo") && !day.isNull("lo")) day.optDouble("lo", Double.NaN) else Double.NaN
+            val range = if (!hi.isNaN() && !lo.isNaN()) {
+                "${fmtTemp(hi, unit)}/${fmtTemp(lo, unit)}"
+            } else {
+                "--"
+            }
+            views.setTextViewText(tempIds[i], range)
+            val dayCode = if (day.has("weatherCode")) day.optInt("weatherCode", -1) else -1
+            if (dayCode >= 0) {
+                views.setImageViewResource(iconIds[i], weatherIconRes(dayCode, day.optBoolean("isDay", false)))
+            }
         }
-        val updated = p.optLong("updatedAt", 0L)
-        if (updated > 0) meta.add("${timeText(updated)} 更新")
-        views.setTextViewText(R.id.widget_meta, meta.joinToString(" · "))
         return views
     }
 

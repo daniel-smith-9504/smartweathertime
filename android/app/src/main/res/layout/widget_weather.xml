@@ -1,107 +1,313 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- 4×2 时钟 + 天气小组件：布局对齐 Breezy Weather 的 ClockDayWeek 卡片（大时钟 / 日期+农历+城市温度 / 未来 5 天）。 -->
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg"
-    android:orientation="vertical"
-    android:paddingLeft="16dp"
-    android:paddingTop="10dp"
-    android:paddingRight="10dp"
-    android:paddingBottom="10dp">
+    android:background="@drawable/widget_bg">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:layout_centerInParent="true"
+        android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/widget_city"
-            android:layout_width="0dp"
+        <RelativeLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <TextClock
+                android:id="@+id/widget_clock"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_alignParentStart="true"
+                android:layout_centerVertical="true"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="8dp"
+                android:fontFamily="sans-serif-black"
+                android:format12Hour="HH:mm"
+                android:format24Hour="HH:mm"
+                android:includeFontPadding="false"
+                android:textColor="#FF000000"
+                android:textSize="56sp" />
+
+            <ImageView
+                android:id="@+id/widget_current_icon"
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:layout_alignParentEnd="true"
+                android:layout_centerVertical="true"
+                android:layout_marginStart="8dp"
+                android:layout_marginEnd="16dp"
+                android:contentDescription="@null"
+                android:src="@drawable/weather_cloudy" />
+        </RelativeLayout>
+
+        <RelativeLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="北京"
-            android:textColor="#FFFFFFFF"
-            android:textSize="14sp"
-            android:textStyle="bold" />
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="4dp">
 
-        <ImageView
-            android:id="@+id/widget_refresh"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:contentDescription="刷新天气"
-            android:padding="5dp"
-            android:src="@drawable/ic_stat_refresh"
-            android:tint="#CCFFFFFF" />
-    </LinearLayout>
+            <TextClock
+                android:id="@+id/widget_date"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_alignParentStart="true"
+                android:layout_centerVertical="true"
+                android:layout_marginStart="20dp"
+                android:format12Hour="M月d日EEE"
+                android:format24Hour="M月d日EEE"
+                android:maxLines="1"
+                android:textColor="#FF000000"
+                android:textSize="14sp" />
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="1dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+            <TextView
+                android:id="@+id/widget_lunar"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_centerVertical="true"
+                android:layout_marginStart="2dp"
+                android:layout_marginEnd="8dp"
+                android:layout_toEndOf="@id/widget_date"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text=" – 十一月十五"
+                android:textColor="#FF000000"
+                android:textSize="14sp" />
 
-        <TextView
-            android:id="@+id/widget_temp"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:includeFontPadding="false"
-            android:text="--"
-            android:textColor="#FFFFFFFF"
-            android:textSize="34sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/widget_emoji"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:includeFontPadding="false"
-            android:text="⛅"
-            android:textSize="24sp" />
+            <TextView
+                android:id="@+id/widget_city_temp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_alignParentEnd="true"
+                android:layout_centerVertical="true"
+                android:layout_toEndOf="@id/widget_lunar"
+                android:ellipsize="start"
+                android:gravity="end"
+                android:maxLines="1"
+                android:singleLine="true"
+                android:text="北京 --"
+                android:textColor="#FF000000"
+                android:textSize="14sp" />
+        </RelativeLayout>
 
         <LinearLayout
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_weight="1"
-            android:orientation="vertical">
+            android:layout_marginTop="8dp"
+            android:baselineAligned="false"
+            android:orientation="horizontal">
 
-            <TextView
-                android:id="@+id/widget_desc"
-                android:layout_width="match_parent"
+            <!-- 第 1 天 -->
+            <RelativeLayout
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="多云"
-                android:textColor="#FFFFFFFF"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:layout_weight="1">
 
-            <TextView
-                android:id="@+id/widget_range"
-                android:layout_width="match_parent"
+                <TextView
+                    android:id="@+id/widget_week_1"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_alignParentTop="true"
+                    android:layout_centerHorizontal="true"
+                    android:maxLines="1"
+                    android:text="今天"
+                    android:textColor="#FF000000"
+                    android:textSize="14sp" />
+
+                <ImageView
+                    android:id="@+id/widget_icon_1"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:layout_below="@id/widget_week_1"
+                    android:layout_centerHorizontal="true"
+                    android:layout_marginTop="2dp"
+                    android:layout_marginBottom="2dp"
+                    android:contentDescription="@null"
+                    android:padding="2dp"
+                    android:src="@drawable/weather_clear_night" />
+
+                <TextView
+                    android:id="@+id/widget_temp_1"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_below="@id/widget_icon_1"
+                    android:layout_centerHorizontal="true"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:text="8°/-7°"
+                    android:textColor="#FF000000"
+                    android:textSize="14sp" />
+            </RelativeLayout>
+
+            <!-- 第 2 天 -->
+            <RelativeLayout
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text=""
-                android:textColor="#E6FFFFFF"
-                android:textSize="11.5sp" />
+                android:layout_weight="1">
+
+                <TextView
+                    android:id="@+id/widget_week_2"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_alignParentTop="true"
+                    android:layout_centerHorizontal="true"
+                    android:maxLines="1"
+                    android:text="周四"
+                    android:textColor="#FF000000"
+                    android:textSize="14sp" />
+
+                <ImageView
+                    android:id="@+id/widget_icon_2"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:layout_below="@id/widget_week_2"
+                    android:layout_centerHorizontal="true"
+                    android:layout_marginTop="2dp"
+                    android:layout_marginBottom="2dp"
+                    android:contentDescription="@null"
+                    android:padding="2dp"
+                    android:src="@drawable/weather_clear_night" />
+
+                <TextView
+                    android:id="@+id/widget_temp_2"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_below="@id/widget_icon_2"
+                    android:layout_centerHorizontal="true"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:text="6°/-8°"
+                    android:textColor="#FF000000"
+                    android:textSize="14sp" />
+            </RelativeLayout>
+
+            <!-- 第 3 天 -->
+            <RelativeLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1">
+
+                <TextView
+                    android:id="@+id/widget_week_3"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_alignParentTop="true"
+                    android:layout_centerHorizontal="true"
+                    android:maxLines="1"
+                    android:text="周五"
+                    android:textColor="#FF000000"
+                    android:textSize="14sp" />
+
+                <ImageView
+                    android:id="@+id/widget_icon_3"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:layout_below="@id/widget_week_3"
+                    android:layout_centerHorizontal="true"
+                    android:layout_marginTop="2dp"
+                    android:layout_marginBottom="2dp"
+                    android:contentDescription="@null"
+                    android:padding="2dp"
+                    android:src="@drawable/weather_clear_night" />
+
+                <TextView
+                    android:id="@+id/widget_temp_3"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_below="@id/widget_icon_3"
+                    android:layout_centerHorizontal="true"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:text="0°/-14°"
+                    android:textColor="#FF000000"
+                    android:textSize="14sp" />
+            </RelativeLayout>
+
+            <!-- 第 4 天 -->
+            <RelativeLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1">
+
+                <TextView
+                    android:id="@+id/widget_week_4"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_alignParentTop="true"
+                    android:layout_centerHorizontal="true"
+                    android:maxLines="1"
+                    android:text="周六"
+                    android:textColor="#FF000000"
+                    android:textSize="14sp" />
+
+                <ImageView
+                    android:id="@+id/widget_icon_4"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:layout_below="@id/widget_week_4"
+                    android:layout_centerHorizontal="true"
+                    android:layout_marginTop="2dp"
+                    android:layout_marginBottom="2dp"
+                    android:contentDescription="@null"
+                    android:padding="2dp"
+                    android:src="@drawable/weather_clear_night" />
+
+                <TextView
+                    android:id="@+id/widget_temp_4"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_below="@id/widget_icon_4"
+                    android:layout_centerHorizontal="true"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:text="0°/-13°"
+                    android:textColor="#FF000000"
+                    android:textSize="14sp" />
+            </RelativeLayout>
+
+            <!-- 第 5 天 -->
+            <RelativeLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1">
+
+                <TextView
+                    android:id="@+id/widget_week_5"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_alignParentTop="true"
+                    android:layout_centerHorizontal="true"
+                    android:maxLines="1"
+                    android:text="周日"
+                    android:textColor="#FF000000"
+                    android:textSize="14sp" />
+
+                <ImageView
+                    android:id="@+id/widget_icon_5"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:layout_below="@id/widget_week_5"
+                    android:layout_centerHorizontal="true"
+                    android:layout_marginTop="2dp"
+                    android:layout_marginBottom="2dp"
+                    android:contentDescription="@null"
+                    android:padding="2dp"
+                    android:src="@drawable/weather_clear_night" />
+
+                <TextView
+                    android:id="@+id/widget_temp_5"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_below="@id/widget_icon_5"
+                    android:layout_centerHorizontal="true"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:text="6°/-13°"
+                    android:textColor="#FF000000"
+                    android:textSize="14sp" />
+            </RelativeLayout>
         </LinearLayout>
     </LinearLayout>
-
-    <TextView
-        android:id="@+id/widget_meta"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:text="天气 · 日历 · 时钟"
-        android:textColor="#CCFFFFFF"
-        android:textSize="10.5sp" />
-</LinearLayout>
+</RelativeLayout>

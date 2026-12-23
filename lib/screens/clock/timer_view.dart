@@ -11,7 +11,7 @@ import '../../widgets/common.dart';
 
 enum _TimerPhase { idle, running, paused, finished }
 
-/// 倒计时器：预设时长 / 自定义分钟、圆环进度、暂停继续、+1 分钟、结束提醒。
+/// 倒计时器：预设时长 / 自定义分秒、圆环进度、暂停继续、+1 分钟、结束提醒。
 class TimerView extends StatefulWidget {
   const TimerView({super.key});
 
@@ -21,6 +21,7 @@ class TimerView extends StatefulWidget {
 
 class _TimerViewState extends State<TimerView> {
   static const List<Duration> _presets = [
+    Duration(seconds: 30),
     Duration(minutes: 1),
     Duration(minutes: 3),
     Duration(minutes: 5),
@@ -33,6 +34,9 @@ class _TimerViewState extends State<TimerView> {
 
   /// 原生侧计时器快照使用的固定 id。
   static const String _nativeTimerId = 'smartweathertime-timer';
+
+  static const Duration _minDuration = Duration(seconds: 1);
+  static const Duration _maxDuration = Duration(hours: 3);
 
   Duration _duration = const Duration(minutes: 5);
   Duration _remaining = const Duration(minutes: 5);
@@ -99,6 +103,13 @@ class _TimerViewState extends State<TimerView> {
       _duration = d;
       _remaining = d;
     });
+  }
+
+  void _adjustDuration(Duration delta) {
+    var next = _duration + delta;
+    if (next < _minDuration) next = _minDuration;
+    if (next > _maxDuration) next = _maxDuration;
+    if (next != _duration) _setPreset(next);
   }
 
   void _start() {
@@ -207,8 +218,16 @@ class _TimerViewState extends State<TimerView> {
   }
 
   static String formatPreset(Duration d) {
-    if (d.inHours >= 1 && d.inMinutes % 60 == 0) return '${d.inHours} 小时';
-    return '${d.inMinutes} 分钟';
+    final total = d.inSeconds;
+    if (total <= 0) return '0 秒';
+    final h = total ~/ 3600;
+    final m = (total % 3600) ~/ 60;
+    final s = total % 60;
+    final parts = <String>[];
+    if (h > 0) parts.add('$h 小时');
+    if (m > 0) parts.add('$m 分钟');
+    if (s > 0) parts.add('$s 秒');
+    return parts.join(' ');
   }
 
   @override
@@ -301,32 +320,54 @@ class _TimerViewState extends State<TimerView> {
       ),
       const SizedBox(height: 20),
       BreezyCard(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        child: Row(
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+        child: Column(
           children: [
-            SoftIcon(icon: Icons.tune_rounded, size: 36, color: scheme.primary),
-            const SizedBox(width: 12),
-            Text('自定义时长', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: scheme.onSurface)),
-            const Spacer(),
-            IconButton.filledTonal(
-              tooltip: '减少 1 分钟',
-              onPressed: _duration.inMinutes > 1 ? () => _setPreset(_duration - const Duration(minutes: 1)) : null,
-              icon: const Icon(Icons.remove_rounded, size: 20),
-              visualDensity: VisualDensity.compact,
+            Row(
+              children: [
+                SoftIcon(icon: Icons.tune_rounded, size: 36, color: scheme.primary),
+                const SizedBox(width: 12),
+                Text('自定义时长', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: scheme.onSurface)),
+                const Spacer(),
+                Text(
+                  formatPreset(_duration),
+                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: scheme.primary),
+                ),
+              ],
             ),
-            SizedBox(
-              width: 78,
-              child: Text(
-                _duration == const Duration(hours: 1) ? '1 小时' : '${_duration.inMinutes} 分钟',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: scheme.onSurface),
-              ),
-            ),
-            IconButton.filledTonal(
-              tooltip: '增加 1 分钟',
-              onPressed: _duration.inMinutes < 180 ? () => _setPreset(_duration + const Duration(minutes: 1)) : null,
-              icon: const Icon(Icons.add_rounded, size: 20),
-              visualDensity: VisualDensity.compact,
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: _DurationStepper(
+                    unit: '分',
+                    value: '${_duration.inMinutes}',
+                    minusTooltip: '减少 1 分钟',
+                    plusTooltip: '增加 1 分钟',
+                    onMinus: _duration > const Duration(minutes: 1)
+                        ? () => _adjustDuration(const Duration(minutes: -1))
+                        : null,
+                    onPlus: _duration < _maxDuration
+                        ? () => _adjustDuration(const Duration(minutes: 1))
+                        : null,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _DurationStepper(
+                    unit: '秒',
+                    value: _two(_duration.inSeconds % 60),
+                    minusTooltip: '减少 1 秒',
+                    plusTooltip: '增加 1 秒',
+                    onMinus: _duration.inSeconds % 60 > 0
+                        ? () => _adjustDuration(const Duration(seconds: -1))
+                        : null,
+                    onPlus: _duration < _maxDuration
+                        ? () => _adjustDuration(const Duration(seconds: 1))
+                        : null,
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -415,6 +456,69 @@ class _TimerViewState extends State<TimerView> {
         ],
       ),
     ];
+  }
+}
+
+class _DurationStepper extends StatelessWidget {
+  const _DurationStepper({
+    required this.unit,
+    required this.value,
+    required this.onMinus,
+    required this.onPlus,
+    required this.minusTooltip,
+    required this.plusTooltip,
+  });
+
+  final String unit;
+  final String value;
+  final VoidCallback? onMinus;
+  final VoidCallback? onPlus;
+  final String minusTooltip;
+  final String plusTooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+      child: Row(
+        children: [
+          IconButton.filledTonal(
+            tooltip: minusTooltip,
+            onPressed: onMinus,
+            icon: const Icon(Icons.remove_rounded, size: 18),
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+            visualDensity: VisualDensity.compact,
+          ),
+          Expanded(
+            child: Text(
+              '$value $unit',
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w800,
+                color: scheme.onSurface,
+                fontFeatures: const [ui.FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+          IconButton.filledTonal(
+            tooltip: plusTooltip,
+            onPressed: onPlus,
+            icon: const Icon(Icons.add_rounded, size: 18),
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+            visualDensity: VisualDensity.compact,
+          ),
+        ],
+      ),
+    );
   }
 }
 

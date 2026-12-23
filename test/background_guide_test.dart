@@ -471,8 +471,8 @@ void main() {
     await tester.pump();
     expect(find.textContaining('当前使用 中国天气'), findsOneWidget);
     expect(find.textContaining('ip.sb 通过 IP 粗略定位'), findsOneWidget);
-    await tester.scrollUntilVisible(find.textContaining('版本 1.9.0'), 300, scrollable: scrollable);
-    expect(find.textContaining('版本 1.9.0'), findsOneWidget);
+    await tester.scrollUntilVisible(find.textContaining('版本 1.10.0'), 300, scrollable: scrollable);
+    expect(find.textContaining('版本 1.10.0'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

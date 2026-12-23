@@ -4,6 +4,8 @@ import android.content.Context
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -30,7 +32,7 @@ object WeatherNative {
         val lonS = String.format(Locale.US, "%.4f", lon)
         val forecastUrl = "https://api.open-meteo.com/v1/forecast?latitude=$latS&longitude=$lonS" +
             "&current=temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,relative_humidity_2m" +
-            "&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=2&timezone=auto"
+            "&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=5&timezone=auto"
         val root = JSONObject(httpGet(forecastUrl))
         val cur = root.optJSONObject("current") ?: return null
         val out = JSONObject(payload.toString())
@@ -46,6 +48,36 @@ object WeatherNative {
             val los = daily.optJSONArray("temperature_2m_min")
             if (his != null && his.length() > 0 && !his.isNull(0)) out.put("hi", his.optDouble(0))
             if (los != null && los.length() > 0 && !los.isNull(0)) out.put("lo", los.optDouble(0))
+            // 同步未来 5 天预报，供桌面时钟 + 天气小组件使用。
+            val times = daily.optJSONArray("time")
+            val codes = daily.optJSONArray("weather_code")
+            if (times != null && codes != null) {
+                val weekdays = arrayOf("周日", "周一", "周二", "周三", "周四", "周五", "周六")
+                val dayFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+                val list = org.json.JSONArray()
+                for (i in 0 until minOf(5, times.length())) {
+                    val dateStr = times.optString(i, "")
+                    val item = JSONObject()
+                    val label = if (i == 0) {
+                        "今天"
+                    } else {
+                        try {
+                            val cal = Calendar.getInstance()
+                            cal.time = dayFmt.parse(dateStr) ?: throw Exception()
+                            weekdays[cal.get(Calendar.DAY_OF_WEEK) - 1]
+                        } catch (_: Exception) {
+                            ""
+                        }
+                    }
+                    item.put("label", label)
+                    if (!codes.isNull(i)) item.put("weatherCode", codes.optInt(i))
+                    if (his != null && i < his.length() && !his.isNull(i)) item.put("hi", his.optDouble(i))
+                    if (los != null && i < los.length() && !los.isNull(i)) item.put("lo", los.optDouble(i))
+                    item.put("isDay", false)
+                    list.put(item)
+                }
+                if (list.length() > 0) out.put("daily", list)
+            }
         }
         // 原生刷新不计算分钟级降水摘要，清空旧摘要避免展示过期文案。
         out.put("summary", "")

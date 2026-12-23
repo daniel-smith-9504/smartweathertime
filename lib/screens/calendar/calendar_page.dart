@@ -344,7 +344,7 @@ class _DayCell extends StatelessWidget {
             Text(
               info.cellLabel,
               maxLines: 1,
-              overflow: TextOverflow.clip,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: subColor, height: 1.15),
             ),
             const SizedBox(height: 2),
@@ -443,7 +443,7 @@ class _SelectedDayCard extends StatelessWidget {
                 child: Column(
                   children: [
                     Text(
-                      info.isFestival ? info.festivals.first : info.lunarMonth,
+                      info.isFestival ? info.cellLabel : info.lunarMonth,
                       style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: scheme.primary),
                     ),
                     const SizedBox(height: 1),

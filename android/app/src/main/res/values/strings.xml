@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_description">晴时天气小组件：当前城市温度、天气现象、高低温与空气质量</string>
+    <string name="widget_description">晴时时钟天气小组件：当前时间、日期农历、城市温度与未来 5 天预报</string>
 </resources>

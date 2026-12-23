@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../core/lunar_utils.dart';
 import '../core/weather_utils.dart';
 import '../models/alarm.dart';
 import '../models/app_settings.dart';
@@ -768,6 +769,31 @@ class AppState extends ChangeNotifier {
     final today = w.today;
     final aqi = w.air?.usAqi;
     final minutely = w.upcomingMinutely();
+    final now = w.cityNow();
+    final todayDate = DateTime(now.year, now.month, now.day);
+    var days = w.daily
+        .where((d) => !DateTime(d.date.year, d.date.month, d.date.day).isBefore(todayDate))
+        .take(5)
+        .toList();
+    if (days.isEmpty) days = w.daily.take(5).toList();
+    const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+    final dailyPayload = <Map<String, dynamic>>[];
+    for (var i = 0; i < days.length; i++) {
+      final d = days[i];
+      dailyPayload.add({
+        'label': i == 0 ? '今天' : weekdays[d.date.weekday - 1],
+        'hi': d.tempMax,
+        'lo': d.tempMin,
+        // 桌面组件与参考图一致，未来几天使用夜间天气图标（月亮）。
+        'weatherCode': d.nightCode,
+        'isDay': false,
+      });
+    }
+    final lunarInfo = LunarCalendar.infoFor(now);
+    final lunarMonth = lunarInfo.lunarMonth
+        .replaceAll('正月', '一月')
+        .replaceAll('冬月', '十一月')
+        .replaceAll('腊月', '十二月');
     final payload = <String, dynamic>{
       'cityName': c.name,
       'latitude': c.latitude,
@@ -786,6 +812,9 @@ class AppState extends ChangeNotifier {
       'api': settings.weatherApi.id,
       'sourceLabel': settings.weatherApi.label,
       'updatedAt': w.fetchedAt.millisecondsSinceEpoch,
+      'timeZone': c.timezone,
+      'lunarText': '$lunarMonth${lunarInfo.lunarDay}',
+      'daily': dailyPayload,
     };
     await NativeBridge.setWeather(jsonEncode(payload));
   }

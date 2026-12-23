@@ -348,4 +348,33 @@ void main() {
 
     await unmount(tester);
   });
+
+
+  testWidgets('计时器：自定义时长支持按秒设置', (tester) async {
+    await pumpApp(tester);
+    await tapTab(tester, '时钟');
+    await tester.tap(find.text('计时器').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // 预设里提供 30 秒，自定义时长可分别增减分与秒。
+    await tester.tap(find.text('30 秒').first);
+    await tester.pump();
+    expect(find.text('00:30'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('增加 1 秒'));
+    await tester.pump();
+    expect(find.text('00:31'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('减少 1 秒'));
+    await tester.pump();
+    expect(find.text('00:30'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('增加 1 分钟'));
+    await tester.pump();
+    expect(find.text('01:30'), findsOneWidget);
+
+    expect(find.textContaining('选择时长后开始计时'), findsWidgets);
+    await unmount(tester);
+  });
 }

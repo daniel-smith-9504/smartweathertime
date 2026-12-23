@@ -7,7 +7,8 @@ void main() {
       final info = LunarCalendar.infoFor(DateTime(2026, 12, 20));
       expect(info.lunarMonth, '冬月');
       expect(info.lunarDay, '十二');
-      expect(info.cellLabel, '十二');
+      expect(info.festivals, contains('澳门回归纪念日'));
+      expect(info.cellLabel, '澳门回归');
       expect(info.fullLunar, '农历冬月十二');
       expect(info.yearGanZhi, '丙午');
       expect(info.shengXiao, '马');
@@ -42,11 +43,40 @@ void main() {
       expect(info.cellLabel, '圣诞节');
     });
 
-    test('2026-12-09：农历冬月初一，格子显示月名', () {
+    test('2026-12-09：农历冬月初一，国际反腐败日等纪念日优先显示', () {
       final info = LunarCalendar.infoFor(DateTime(2026, 12, 9));
       expect(info.lunarMonth, '冬月');
       expect(info.lunarDay, '初一');
-      expect(info.cellLabel, '冬月');
+      expect(info.festivals, contains('世界足球日'));
+      expect(info.festivals, contains('国际反腐败日'));
+      expect(info.cellLabel, '世界足球日');
+    });
+
+    test('2026-12-18：改革开放纪念日（并保留国际移徙者日）', () {
+      final info = LunarCalendar.infoFor(DateTime(2026, 12, 18));
+      expect(info.festivals, contains('改革开放纪念日'));
+      expect(info.festivals, contains('国际移徙者日'));
+      expect(info.festivals.first, '改革开放纪念日');
+      expect(info.cellLabel, '改革开放');
+    });
+
+    test('重要纪念日与公祭日完整收录', () {
+      expect(LunarCalendar.infoFor(DateTime(2026, 9, 3)).festivals, contains('中国人民抗日战争胜利纪念日'));
+      expect(LunarCalendar.infoFor(DateTime(2026, 9, 30)).festivals, contains('中国烈士纪念日'));
+      expect(LunarCalendar.infoFor(DateTime(2026, 12, 13)).festivals, contains('南京大屠杀死难者国家公祭日'));
+      expect(LunarCalendar.infoFor(DateTime(2026, 12, 4)).festivals, contains('国家宪法日'));
+      expect(LunarCalendar.infoFor(DateTime(2026, 5, 12)).festivals, contains('全国防灾减灾日'));
+      expect(LunarCalendar.infoFor(DateTime(2026, 8, 15)).festivals, contains('全国生态日'));
+      expect(LunarCalendar.infoFor(DateTime(2026, 1, 10)).festivals, contains('中国人民警察节'));
+      expect(LunarCalendar.infoFor(DateTime(2026, 4, 15)).festivals, contains('全民国家安全教育日'));
+    });
+
+    test('全年节日与纪念日覆盖充足', () {
+      var count = 0;
+      for (var d = DateTime(2026, 1, 1); d.year == 2026; d = d.add(const Duration(days: 1))) {
+        if (LunarCalendar.infoFor(d).festivals.isNotEmpty) count++;
+      }
+      expect(count, greaterThanOrEqualTo(140));
     });
 
     test('2026-12-08：冬月前一天为三十', () {

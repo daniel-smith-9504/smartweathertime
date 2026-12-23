@@ -122,6 +122,15 @@ object NativeBridge {
                 WeatherKeepAliveService.requestRefresh(c)
                 result.success(true)
             }
+            "startUpdateDownload" -> {
+                val url = call.argument<String>("url") ?: ""
+                val fallbackUrl = call.argument<String>("fallbackUrl") ?: ""
+                val fileName = call.argument<String>("fileName") ?: "qingshi-update.apk"
+                val versionName = call.argument<String>("versionName") ?: ""
+                result.success(UpdateManager.startDownload(c, url, fallbackUrl, fileName, versionName))
+            }
+            "getUpdateDownloadStatus" -> result.success(UpdateManager.status(c))
+            "installUpdate" -> UpdateManager.install(activity, result)
             "consumeAlarmChanges" -> result.success(NativeStore.consumeOps(c))
             else -> result.notImplemented()
         }

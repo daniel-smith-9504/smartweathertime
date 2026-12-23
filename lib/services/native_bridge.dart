@@ -120,6 +120,35 @@ class NativeBridge {
   /// 请求立即在原生层刷新天气（通知与小组件随之更新）。
   static Future<void> refreshWeather() => _call('refreshWeather');
 
+  /// 开始用系统 DownloadManager 在后台下载新版本 APK（可继续在通知栏看进度）。
+  static Future<NativeUpdateState> startUpdateDownload({
+    required String url,
+    required String fallbackUrl,
+    required String fileName,
+    required String versionName,
+  }) async {
+    final raw = await _call<Map>('startUpdateDownload', {
+      'url': url,
+      'fallbackUrl': fallbackUrl,
+      'fileName': fileName,
+      'versionName': versionName,
+    });
+    return NativeUpdateState.fromMap(raw == null ? null : Map<String, dynamic>.from(raw));
+  }
+
+  /// 查询后台下载进度 / 是否已下载完成。
+  static Future<NativeUpdateState> getUpdateDownloadStatus() async {
+    final raw = await _call<Map>('getUpdateDownloadStatus');
+    return NativeUpdateState.fromMap(raw == null ? null : Map<String, dynamic>.from(raw));
+  }
+
+  /// 调起系统安装包安装界面；返回 installing / needPermission / missing / error。
+  static Future<String> installUpdate() async {
+    final raw = await _call<Map>('installUpdate');
+    if (raw == null) return 'unsupported';
+    return raw['status']?.toString() ?? 'error';
+  }
+
   /// 取出并清除原生侧对闹钟的变更记录（停止 / 稍后提醒），供 Flutter 恢复时合并。
   static Future<List<Map<String, dynamic>>> consumeAlarmChanges() async {
     final raw = await _call<String>('consumeAlarmChanges');
@@ -189,6 +218,39 @@ class NativeStatus {
       serviceRunning: b('serviceRunning'),
       serviceEnabled: b('serviceEnabled'),
       widgetPinSupported: b('widgetPinSupported'),
+    );
+  }
+}
+
+/// 原生侧更新下载状态快照。
+class NativeUpdateState {
+  const NativeUpdateState({
+    this.status = 'idle',
+    this.progress = 0,
+    this.path,
+    this.versionName,
+    this.fileName,
+  });
+
+  /// idle / downloading / downloaded / failed
+  final String status;
+  final int progress;
+  final String? path;
+  final String? versionName;
+  final String? fileName;
+
+  bool get downloading => status == 'downloading';
+  bool get downloaded => status == 'downloaded';
+  bool get failed => status == 'failed';
+
+  factory NativeUpdateState.fromMap(Map<String, dynamic>? m) {
+    if (m == null) return const NativeUpdateState();
+    return NativeUpdateState(
+      status: m['status']?.toString() ?? 'idle',
+      progress: (m['progress'] as num?)?.toInt() ?? 0,
+      path: m['path']?.toString(),
+      versionName: m['versionName']?.toString(),
+      fileName: m['fileName']?.toString(),
     );
   }
 }

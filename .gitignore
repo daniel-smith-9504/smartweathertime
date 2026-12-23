@@ -46,3 +46,10 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# 安装包等大文件不进仓库：APK 统一发布到 GitHub Releases，由仓库根的 version.json 指向
+*.apk
+/release/
+
+# Android Gradle 本地构建目录
+android/build/

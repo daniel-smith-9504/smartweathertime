@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/app_version.dart';
 import '../../models/app_settings.dart';
 import '../../models/data_sources.dart';
 import '../../services/native_bridge.dart';
 import '../../state/app_scope.dart';
+import '../../state/app_state.dart';
 import '../../widgets/common.dart';
 import 'background_guide_page.dart';
 
@@ -198,39 +200,83 @@ class SettingsPage extends StatelessWidget {
           const _GroupTitle(title: '关于'),
           BreezyCard(
             padding: const EdgeInsets.all(16),
-            child: Row(
+            child: Column(
               children: [
-                Container(
-                  width: 52,
-                  height: 52,
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [Color(0xFF58B0F0), Color(0xFF1F6FD0)],
+                Row(
+                  children: [
+                    Container(
+                      width: 52,
+                      height: 52,
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [Color(0xFF58B0F0), Color(0xFF1F6FD0)],
+                        ),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: const Icon(Icons.wb_sunny_rounded, color: Colors.white, size: 28),
                     ),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: const Icon(Icons.wb_sunny_rounded, color: Colors.white, size: 28),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('晴时 SmartWeatherTime', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: scheme.onSurface)),
+                          const SizedBox(height: 3),
+                          Text(
+                            '版本 $kAppVersionName · 天气、日历、时钟三合一',
+                            style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'github.com/daniel-smith-9504/smartweathertime',
+                            style: TextStyle(fontSize: 11.5, color: scheme.primary, fontWeight: FontWeight.w600),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('晴时 SmartWeatherTime', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: scheme.onSurface)),
-                      const SizedBox(height: 3),
-                      Text(
-                        '版本 1.8.3 · 天气、日历、时钟三合一',
-                        style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+                const SizedBox(height: 12),
+                Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.5)),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Icon(Icons.system_update_alt_rounded, size: 20, color: scheme.primary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _updateStatusText(app),
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: scheme.onSurfaceVariant),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'github.com/daniel-smith-9504/smartweathertime',
-                        style: TextStyle(fontSize: 11.5, color: scheme.primary, fontWeight: FontWeight.w600),
-                      ),
-                    ],
-                  ),
+                    ),
+                    TextButton(
+                      onPressed: app.updateChecking || app.updateDownloading
+                          ? null
+                          : () async {
+                              if (app.updateDownloaded) {
+                                final st = await app.installUpdate();
+                                if (st == 'needPermission' && context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text('请在系统设置里允许「安装未知应用」，返回后再次点击安装')),
+                                  );
+                                }
+                              } else if (app.updateAvailable || app.updateFailed) {
+                                await app.startUpdate();
+                              } else {
+                                await app.checkForUpdate();
+                              }
+                            },
+                      child: Text(app.updateDownloaded
+                          ? '立即安装'
+                          : app.updateDownloading
+                              ? '下载中'
+                              : (app.updateAvailable || app.updateFailed)
+                                  ? (app.updateFailed ? '重试' : '更新')
+                                  : '检查更新'),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -238,6 +284,16 @@ class SettingsPage extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  static String _updateStatusText(AppState app) {
+    final info = app.availableUpdate;
+    if (app.updateChecking) return '正在检查更新…';
+    if (app.updateDownloading) return 'v${info?.versionName ?? ''} 正在后台下载 ${app.updateProgress}%';
+    if (app.updateDownloaded) return 'v${info?.versionName ?? ''} 已下载，可立即安装';
+    if (app.updateFailed) return '更新失败，点击重试';
+    if (app.updateAvailable && info != null) return '发现新版本 v${info.versionName}';
+    return app.updateMessage ?? '进入应用时自动检查更新';
   }
 
   static String _windName(WindUnit u) {

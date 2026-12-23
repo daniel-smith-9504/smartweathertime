@@ -4,6 +4,8 @@
 
 在 Android 上（v1.1.0 新增），晴时进一步接入了系统级后台能力：**锁屏 / 后台也能响的系统闹钟**、参考 Breezy Weather 的**天气常驻通知**与 **4×2 桌面小组件**，并内置一套类似 [Don't kill my app!](https://dontkillmyapp.com) 的**后台运行保护引导页**，帮助用户在小米、华为、OPPO、vivo、三星等厂商系统里给应用放行。
 
+**v1.9.0：新增应用内自动检查更新。** APK 不再存进 Git 仓库，统一发布到 [GitHub Releases](https://github.com/daniel-smith-9504/smartweathertime/releases)；仓库根目录的 [`version.json`](version.json) 记录最新版本号、安装包地址与更新说明。应用每次进入时只通过 [GH-Proxy.com](https://gh-proxy.com) 镜像读取一次版本清单，发现新版本仅在顶部弹出一条小提示；是否更新由用户决定，点击「更新」后才在后台经镜像下载 Releases 里的 APK，下载完成后点「安装」即可升级，关闭提示后本次启动不再打扰。设置页也可手动检查更新。
+
 **v1.8.3：去掉 IP 定位服务与系统通知里的说明小字，默认天气接口改为中国天气。**
 
 **v1.8.2：设置页去掉数据源说明小字与接口地址，修复切换华氏度后主页大温度单位仍显示 °C 的问题。**
@@ -160,7 +162,12 @@ flutter build apk --release
 flutter build ios --release
 ```
 
-APK 产物位于 `build/app/outputs/flutter-apk/app-release.apk`。v1.8.3 的构建产物同时放在仓库的 [`release/晴时-v1.8.3.apk`](release/)，可直接下载安装（见下方「安装 APK」）；旧版 `release/晴时-v1.7.0.apk`、`release/晴时-v1.6.1.apk`、`release/晴时-v1.6.0.apk`、`release/晴时-v1.5.0.apk`、`release/晴时-v1.4.0.apk`、`release/晴时-v1.2.0.apk`、`release/晴时-v1.1.0.apk` 仍保留。
+APK 产物位于 `build/app/outputs/flutter-apk/app-release.apk`。**APK 等大文件不提交到 Git 仓库**（`.gitignore` 已忽略 `*.apk` 与 `release/`），统一发布到 [GitHub Releases](https://github.com/daniel-smith-9504/smartweathertime/releases)。
+
+发布新版本时：
+1. 构建 APK，并用 `gh release create vX.Y.Z qingshi-vX.Y.Z.apk -R daniel-smith-9504/smartweathertime -t "vX.Y.Z" -n "更新说明"` 上传到 Releases；
+2. 把仓库根目录的 `version.json` 更新为新版本的 `versionName`、`versionCode`、Releases 的 `apkUrl` 与 `notes`，提交并推送 `main`；
+3. 应用进入时会优先通过 `https://gh-proxy.com/` 镜像读取 `version.json`（失败时回退 GitHub 原始地址），发现更高的 `versionCode` 后提示用户，用户点击更新后再经 `https://gh-proxy.com/` 下载 Releases 中的 APK，镜像下载失败会自动改用 GitHub 直连重试一次。
 
 Web 构建产物位于 `build/web/`，可直接用任意静态服务器托管：
 
@@ -173,7 +180,7 @@ python3 -m http.server 8765 --directory build/web
 
 ```bash
 flutter analyze   # 0 issues
-flutter test      # 139 个单元测试与组件测试
+flutter test      # 145 个单元测试与组件测试
 ```
 
 ---
@@ -184,7 +191,7 @@ flutter test      # 139 个单元测试与组件测试
 
 ### 安装 APK
 
-1. 取到 `release/晴时-v1.8.3.apk`（或自行构建的 `build/app/outputs/flutter-apk/app-release.apk`）传到 Android 手机（Android 7.0 / API 24 及以上）。
+1. 从 [GitHub Releases](https://github.com/daniel-smith-9504/smartweathertime/releases/latest) 下载最新版 APK（或自行构建 `build/app/outputs/flutter-apk/app-release.apk`）传到 Android 手机（Android 7.0 / API 24 及以上）。
 2. 点击安装；首次安装需在系统弹窗里允许「安装未知来源应用」。
 3. 首次启动会请求**通知权限**，请选择允许；随后在「设置 → 后台运行与通知」或闹钟页顶部的提示条进入**后台运行保护**引导页，按清单逐项放行。
 4. **想让闹钟 / 计时器 / 日程提醒到点直接全屏弹出**：请务必在引导页第 5 步点「后台弹出界面设置」，在系统列表里允许晴时「显示在其他应用上层」（部分厂商叫「后台弹出界面」「悬浮窗」）；并到系统电池设置里允许自启动、关闭省电限制。定位方面首次点「使用我的位置」时请允许定位权限。
@@ -394,7 +401,8 @@ test/
 
 ## 🗒 版本记录
 
-- **v1.8.3**（当前）：设置页 IP 定位服务隐藏选项说明、接口地址与底部提示段落；Android 常驻通知去掉「未来一小时无降水」摘要与「数据来自…」小字，只保留城市天气、最高/最低温、更新时间与刷新按钮；桌面小组件无数据时不再补「数据来自…」小字；新建用户默认天气接口改为「中国天气」（旧设置仍保留用户选择）；同步更新测试。
+- **v1.9.0**（当前）：新增应用内检查更新——仓库根 `version.json` 作为版本清单，进入应用时通过 GH-Proxy.com 镜像检查一次，有新版本仅在顶部弹出小提示，不自动下载、不强制更新；用户点击「更新」后由 Android `DownloadManager` 在后台经 GH-Proxy 镜像下载 GitHub Releases 中的 APK（镜像失败自动回退直连），下载完成后可在顶部提示条或设置页点击「安装」调起系统安装器（含「安装未知应用」授权引导）。APK 不再存进 Git 仓库，`.gitignore` 忽略 `*.apk` 与 `release/`，历史 `release/` 目录已从仓库清理并改写提交历史；新增更新服务、状态机与顶部提示条测试（145 个测试）。
+- **v1.8.3**：设置页 IP 定位服务隐藏选项说明、接口地址与底部提示段落；Android 常驻通知去掉「未来一小时无降水」摘要与「数据来自…」小字，只保留城市天气、最高/最低温、更新时间与刷新按钮；桌面小组件无数据时不再补「数据来自…」小字；新建用户默认天气接口改为「中国天气」（旧设置仍保留用户选择）；同步更新测试。
 - **v1.8.2**：设置页天气数据源选项隐藏说明段落、接口地址与底部提示小字，只保留选项名称与标签；修复主页超大温度右侧单位写死 `°C` 的问题，切换华氏度后同步显示 `°F`，供热度日也按所选温标换算显示；新增华氏度与设置页文案回归测试（140 个测试）。
 - **v1.8.1**：按验收反馈修正——① 空气质量、紫外线、气压、降水量、风况、湿度、日月升落等缺少数据时统一显示「无可用数据」，且空气质量详情按所选日期判断可用性，非今天不再复用今天的 AQI；② 修复太阳 / 月亮卡片弧线方向（画出地平线以上的拱形），重做紫外线花瓣卡片布局（标题、数值与彩色圆点完整收进花瓣内）；③ 中国天气源逐小时 / 逐日体感温度按气温、风速与湿度估算（实况 `feelsLike` 与气温完全相同时同样估算），详情「实际温度 / 体感温度」切换、逐小时曲线与主页体感显示均有实际差异，并注明为估算值；更新中国天气解析测试。
 - **v1.8.0**：按 Breezy Weather 录屏重做主页与详情页布局、动效——主页新增「每日预报」横向 5 列双曲线日期条（15 天可横滑、标准值、昼夜图标、天气情况 / 体感温度切换）、「逐小时预报」三指标胶囊（天气情况 / 风况 / 体感温度 + 两小时降水提示）、2 列 Material 3 Expressive 指标卡片（风况罗盘 / AQI 圆环 / 湿度波浪 / 气压环 / 紫外线花瓣 / 太阳月亮弧线，带按压回弹与入场动画）；详情页改为固定日期条 + 按天 Pager + 交错回弹的 FAB 胶囊目录 + 单图表淡入切换，逐小时曲线支持按住拖动标记；新增风况、空气质量、降水量、日月升落、相对湿度 / 露点、气压、紫外线指数详情与 AQI 六级表、蒲福风级表；新增 `ExpressivePillGroup`、`PressableScale`、`breezy_levels.dart`（AQI / 蒲福 / 日月升落近似）与页面转场动画；组件测试同步更新（139 个测试）。

@@ -13,6 +13,7 @@ import '../models/world_clock_city.dart';
 import '../services/geo_service.dart';
 import '../services/native_bridge.dart';
 import '../services/storage.dart';
+import '../services/update_service.dart';
 import '../services/weather_service.dart';
 
 /// 全局应用状态：设置、城市与天气缓存、日程、闹钟、世界时钟。
@@ -21,15 +22,18 @@ class AppState extends ChangeNotifier {
     required Storage storage,
     WeatherService? weatherService,
     GeoService? geoService,
+    UpdateService? updateService,
     this.enableAutoRefresh = true,
   // ignore: prefer_initializing_formals
   })  : _storage = storage,
         _weatherService = weatherService ?? WeatherService(),
-        _geoService = geoService ?? GeoService();
+        _geoService = geoService ?? GeoService(),
+        _updateService = updateService ?? UpdateService();
 
   final Storage _storage;
   final WeatherService _weatherService;
   final GeoService _geoService;
+  final UpdateService _updateService;
   final bool enableAutoRefresh;
 
   /// 天气数据超过该时长后视为过期。
@@ -49,7 +53,37 @@ class AppState extends ChangeNotifier {
   List<WorldClockCity> worldClocks = [];
 
   Timer? _autoRefreshTimer;
+  Timer? _updateStartTimer;
+  Timer? _updatePollTimer;
   bool initialized = false;
+
+  // ---- 自动更新状态 ----
+  AppUpdateInfo? availableUpdate;
+
+  /// idle / checking / available / downloading / downloaded / failed
+  /// 进入应用时只检查清单并提示 available，是否下载由用户点击「更新」决定。
+  String updateState = 'idle';
+  int updateProgress = 0;
+  String? updatePath;
+  String? updateMessage;
+  bool _updateBannerDismissed = false;
+
+  bool get updateChecking => updateState == 'checking';
+  bool get updateAvailable => updateState == 'available';
+  bool get updateDownloading => updateState == 'downloading';
+  bool get updateDownloaded => updateState == 'downloaded';
+  bool get updateFailed => updateState == 'failed';
+
+  /// 顶部更新小提示是否显示（用户关闭后本次启动不再打扰；设置页仍可手动检查）。
+  bool get showUpdateBanner {
+    if (availableUpdate == null || _updateBannerDismissed) return false;
+    return updateAvailable || updateDownloading || updateDownloaded || updateFailed;
+  }
+
+  void dismissUpdateBanner() {
+    _updateBannerDismissed = true;
+    notifyListeners();
+  }
 
   // ---------------------------------------------------------------------------
   // 初始化
@@ -134,6 +168,145 @@ class AppState extends ChangeNotifier {
     refreshSelected(silent: true);
     // 把已保存的闹钟、常驻服务开关与缓存天气同步给 Android 原生层（系统闹钟 / 常驻通知 / 小组件）。
     unawaited(pushNativeState());
+    // 自动检查更新：稍后在后台读取仓库 version.json，发现新版本就交给系统 DownloadManager 静默下载。
+    if (enableAutoRefresh) {
+      _updateStartTimer = Timer(const Duration(seconds: 2), () {
+        unawaited(checkForUpdate(silent: true));
+      });
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 应用自动更新
+  // ---------------------------------------------------------------------------
+
+  /// 读取仓库里的 version.json；只提示有新版本，不自动下载（由用户点击「更新」决定）。
+  Future<void> checkForUpdate({bool silent = false}) async {
+    if (updateState == 'checking' || updateState == 'downloading') return;
+    updateState = 'checking';
+    if (!silent) updateMessage = null;
+    notifyListeners();
+    try {
+      final info = await _updateService.checkForUpdate();
+      if (info == null) {
+        availableUpdate = null;
+        updateState = 'idle';
+        updateMessage = '已是最新版本';
+        notifyListeners();
+        return;
+      }
+      availableUpdate = info;
+      _updateBannerDismissed = false;
+      updateProgress = 0;
+      updatePath = null;
+      updateMessage = '发现新版本 v${info.versionName}';
+      // 若之前已经下载 / 正在下载同一版本，直接恢复对应状态；否则只提示不下载。
+      if (NativeBridge.supported) {
+        final st = await NativeBridge.getUpdateDownloadStatus();
+        if (st.versionName == info.versionName && (st.downloaded || st.downloading)) {
+          updateState = st.downloaded ? 'downloaded' : 'downloading';
+          updateProgress = st.progress.clamp(0, 100);
+          updatePath = st.path;
+          if (st.downloaded) {
+            updateMessage = '新版本 v${info.versionName} 已下载完成，可立即安装';
+          } else {
+            updateMessage = '新版本 v${info.versionName} 正在后台下载 $updateProgress%';
+            _startUpdatePolling();
+          }
+          notifyListeners();
+          return;
+        }
+      }
+      updateState = 'available';
+      notifyListeners();
+    } catch (_) {
+      if (updateState == 'checking') updateState = 'idle';
+      if (!silent) updateMessage = '检查更新失败，请稍后重试';
+      notifyListeners();
+    }
+  }
+
+  /// 用户点击「更新」后才开始后台下载 APK（优先 GH-Proxy 镜像，失败自动回退 GitHub 直连）。
+  Future<void> startUpdate() async {
+    final info = availableUpdate;
+    if (info == null || updateState == 'downloading') return;
+    _updateBannerDismissed = false;
+    updateProgress = 0;
+    updateState = 'downloading';
+    updateMessage = '新版本 v${info.versionName} 正在后台下载…';
+    notifyListeners();
+    if (!NativeBridge.supported) {
+      updateState = 'failed';
+      updateMessage = '当前平台暂不支持应用内更新';
+      notifyListeners();
+      return;
+    }
+    final st = await NativeBridge.startUpdateDownload(
+      url: info.mirrorUrl,
+      fallbackUrl: info.apkUrl,
+      fileName: info.fileName,
+      versionName: info.versionName,
+    );
+    _applyUpdateState(st, started: true);
+    if (updateState == 'downloading') _startUpdatePolling();
+  }
+
+  /// 主动查询一次后台下载进度（App 回到前台时也会调用）。
+  Future<void> refreshUpdateStatus() async {
+    if (!NativeBridge.supported) return;
+    if (availableUpdate == null && updateState == 'idle') return;
+    final st = await NativeBridge.getUpdateDownloadStatus();
+    _applyUpdateState(st);
+  }
+
+  void _applyUpdateState(NativeUpdateState st, {bool started = false}) {
+    if (st.downloading) {
+      updateState = 'downloading';
+      updateProgress = st.progress.clamp(0, 100);
+      updateMessage = '新版本 v${availableUpdate?.versionName ?? st.versionName ?? ''} 正在后台下载 $updateProgress%';
+      notifyListeners();
+    } else if (st.downloaded) {
+      updateState = 'downloaded';
+      updateProgress = 100;
+      updatePath = st.path;
+      if (availableUpdate == null && st.versionName != null && st.versionName!.isNotEmpty) {
+        availableUpdate = AppUpdateInfo(
+          versionName: st.versionName!,
+          versionCode: 0,
+          apkUrl: '',
+          notes: '',
+        );
+      }
+      updateMessage = '新版本 v${availableUpdate?.versionName ?? st.versionName ?? ''} 已下载完成，可立即安装';
+      _updatePollTimer?.cancel();
+      _updatePollTimer = null;
+      notifyListeners();
+    } else if (st.failed || (started && st.status == 'idle')) {
+      updateState = 'failed';
+      updateMessage = '新版本下载失败，点击重试';
+      _updatePollTimer?.cancel();
+      _updatePollTimer = null;
+      notifyListeners();
+    }
+  }
+
+  void _startUpdatePolling() {
+    _updatePollTimer?.cancel();
+    _updatePollTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+      if (!enableAutoRefresh || updateState != 'downloading') return;
+      refreshUpdateStatus();
+    });
+  }
+
+  /// 调起系统安装器安装已下载的新版本。
+  Future<String> installUpdate() async {
+    if (!NativeBridge.supported) return 'unsupported';
+    final status = await NativeBridge.installUpdate();
+    if (status == 'needPermission') {
+      updateMessage = '请允许「安装未知应用」后返回，再点一次立即安装';
+      notifyListeners();
+    }
+    return status;
   }
 
   void _startAutoRefresh() {
@@ -147,6 +320,8 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     _autoRefreshTimer?.cancel();
+    _updateStartTimer?.cancel();
+    _updatePollTimer?.cancel();
     super.dispose();
   }
 
@@ -522,6 +697,7 @@ class AppState extends ChangeNotifier {
   /// 应用回到前台时调用：合并原生响铃界面里的「停止 / 稍后提醒」操作，再重新同步。
   Future<void> syncWithNativeOnResume() async {
     if (!NativeBridge.supported) return;
+    if (availableUpdate != null) unawaited(refreshUpdateStatus());
     final ops = await NativeBridge.consumeAlarmChanges();
     if (ops.isNotEmpty) {
       var changed = false;

@@ -10,7 +10,9 @@ import 'package:flutter/services.dart';
 class NativeBridge {
   NativeBridge._();
 
-  static const MethodChannel _channel = MethodChannel('com.smartweathertime/native');
+  static const MethodChannel _channel = MethodChannel(
+    'com.smartweathertime/native',
+  );
 
   /// 仅用于测试：强制开关桥接能力。
   static bool? debugOverrideSupported;
@@ -22,7 +24,10 @@ class NativeBridge {
     return defaultTargetPlatform == TargetPlatform.android;
   }
 
-  static Future<T?> _call<T>(String method, [Map<String, dynamic>? args]) async {
+  static Future<T?> _call<T>(
+    String method, [
+    Map<String, dynamic>? args,
+  ]) async {
     if (!supported) return null;
     try {
       return await _channel.invokeMethod<T>(method, args);
@@ -48,15 +53,20 @@ class NativeBridge {
     return (await _call<bool>('requestNotificationPermission')) ?? false;
   }
 
-  static Future<void> openNotificationSettings() => _call('openNotificationSettings');
+  static Future<void> openNotificationSettings() =>
+      _call('openNotificationSettings');
 
-  static Future<void> openBatteryOptimizationSettings() => _call('openBatteryOptimizationSettings');
+  static Future<void> openBatteryOptimizationSettings() =>
+      _call('openBatteryOptimizationSettings');
 
-  static Future<void> requestIgnoreBatteryOptimizations() => _call('requestIgnoreBatteryOptimizations');
+  static Future<void> requestIgnoreBatteryOptimizations() =>
+      _call('requestIgnoreBatteryOptimizations');
 
-  static Future<void> openExactAlarmSettings() => _call('openExactAlarmSettings');
+  static Future<void> openExactAlarmSettings() =>
+      _call('openExactAlarmSettings');
 
-  static Future<void> openFullScreenIntentSettings() => _call('openFullScreenIntentSettings');
+  static Future<void> openFullScreenIntentSettings() =>
+      _call('openFullScreenIntentSettings');
 
   /// 打开「显示在其他应用上层 / 后台弹出界面」授权页：允许后闹钟、计时器、日程提醒在后台也能直接弹出全屏界面。
   static Future<void> openOverlaySettings() => _call('openOverlaySettings');
@@ -66,10 +76,12 @@ class NativeBridge {
     return (await _call<bool>('openAutoStartSettings')) ?? false;
   }
 
-  static Future<void> openAppDetailsSettings() => _call('openAppDetailsSettings');
+  static Future<void> openAppDetailsSettings() =>
+      _call('openAppDetailsSettings');
 
   /// 在浏览器中打开 Don't kill my app 对应厂商的说明页（传空字符串打开首页）。
-  static Future<void> openDontKillMyApp(String vendorSlug) => _call('openDontKillMyApp', {'vendor': vendorSlug});
+  static Future<void> openDontKillMyApp(String vendorSlug) =>
+      _call('openDontKillMyApp', {'vendor': vendorSlug});
 
   /// 请求把天气小组件固定到桌面；返回 `false` 表示当前桌面不支持一键添加。
   static Future<bool> requestPinWidget() async {
@@ -77,10 +89,12 @@ class NativeBridge {
   }
 
   /// 把全部闹钟（JSON 数组）同步给原生系统闹钟调度。
-  static Future<void> syncAlarms(String alarmsJson) => _call('syncAlarms', {'alarms': alarmsJson});
+  static Future<void> syncAlarms(String alarmsJson) =>
+      _call('syncAlarms', {'alarms': alarmsJson});
 
   /// 把带提醒的日程（JSON 数组，含 triggerAt 毫秒时间戳）同步给原生调度：到点直接弹出全屏提醒。
-  static Future<void> syncEventReminders(String eventsJson) => _call('syncEventReminders', {'events': eventsJson});
+  static Future<void> syncEventReminders(String eventsJson) =>
+      _call('syncEventReminders', {'events': eventsJson});
 
   /// 登记 / 更新计时器结束提醒（endAtMs 为结束时刻的毫秒时间戳）。
   static Future<void> scheduleTimer({
@@ -88,13 +102,12 @@ class NativeBridge {
     required int endAtMs,
     required int totalSeconds,
     String label = '',
-  }) =>
-      _call('scheduleTimer', {
-        'id': id,
-        'endAt': endAtMs,
-        'totalSeconds': totalSeconds,
-        'label': label,
-      });
+  }) => _call('scheduleTimer', {
+    'id': id,
+    'endAt': endAtMs,
+    'totalSeconds': totalSeconds,
+    'label': label,
+  });
 
   /// 取消计时器结束提醒（暂停 / 取消 / 归零后调用）。
   static Future<void> cancelTimer() => _call('cancelTimer');
@@ -112,10 +125,12 @@ class NativeBridge {
   }
 
   /// 把当前城市天气载荷（JSON）同步给原生常驻通知与桌面小组件。
-  static Future<void> setWeather(String weatherJson) => _call('setWeather', {'weather': weatherJson});
+  static Future<void> setWeather(String weatherJson) =>
+      _call('setWeather', {'weather': weatherJson});
 
   /// 开启 / 关闭天气常驻前台服务。
-  static Future<void> setBackgroundService(bool enabled) => _call('setBackgroundService', {'enabled': enabled});
+  static Future<void> setBackgroundService(bool enabled) =>
+      _call('setBackgroundService', {'enabled': enabled});
 
   /// 请求立即在原生层刷新天气（通知与小组件随之更新）。
   static Future<void> refreshWeather() => _call('refreshWeather');
@@ -133,13 +148,17 @@ class NativeBridge {
       'fileName': fileName,
       'versionName': versionName,
     });
-    return NativeUpdateState.fromMap(raw == null ? null : Map<String, dynamic>.from(raw));
+    return NativeUpdateState.fromMap(
+      raw == null ? null : Map<String, dynamic>.from(raw),
+    );
   }
 
   /// 查询后台下载进度 / 是否已下载完成。
   static Future<NativeUpdateState> getUpdateDownloadStatus() async {
     final raw = await _call<Map>('getUpdateDownloadStatus');
-    return NativeUpdateState.fromMap(raw == null ? null : Map<String, dynamic>.from(raw));
+    return NativeUpdateState.fromMap(
+      raw == null ? null : Map<String, dynamic>.from(raw),
+    );
   }
 
   /// 调起系统安装包安装界面；返回 installing / needPermission / missing / error。
@@ -149,6 +168,35 @@ class NativeBridge {
     return raw['status']?.toString() ?? 'error';
   }
 
+  // ---------------- 闹钟自定义铃音 ----------------
+
+  /// 打开系统文件选择器，选择一段音频作为闹钟铃声；返回复制后的应用内路径与文件名。
+  static Future<AlarmAudio?> pickAlarmAudio() async {
+    final raw = await _call<Map>('pickAlarmAudio');
+    if (raw == null) return null;
+    return AlarmAudio.fromMap(Map<String, dynamic>.from(raw));
+  }
+
+  /// 开始录音（首次会申请麦克风权限）；返回是否成功开始。
+  static Future<bool> startAlarmRecording() async {
+    return (await _call<bool>('startAlarmRecording')) ?? false;
+  }
+
+  /// 停止录音并保存为闹钟铃声；返回音频信息。
+  static Future<AlarmAudio?> stopAlarmRecording() async {
+    final raw = await _call<Map>('stopAlarmRecording');
+    if (raw == null) return null;
+    return AlarmAudio.fromMap(Map<String, dynamic>.from(raw));
+  }
+
+  /// 试听一段本地铃音。
+  static Future<bool> previewAlarmSound(String path) async {
+    return (await _call<bool>('previewAlarmSound', {'path': path})) ?? false;
+  }
+
+  /// 停止试听。
+  static Future<void> stopAlarmSoundPreview() => _call('stopAlarmSoundPreview');
+
   /// 取出并清除原生侧对闹钟的变更记录（停止 / 稍后提醒），供 Flutter 恢复时合并。
   static Future<List<Map<String, dynamic>>> consumeAlarmChanges() async {
     final raw = await _call<String>('consumeAlarmChanges');
@@ -156,13 +204,29 @@ class NativeBridge {
     try {
       final decoded = jsonDecode(raw);
       if (decoded is List) {
-        return decoded.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+        return decoded
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
       }
     } catch (_) {
       // 忽略损坏的变更记录
     }
     return const [];
   }
+}
+
+/// 自定义闹钟铃音信息（应用私有目录下的本地文件）。
+class AlarmAudio {
+  const AlarmAudio({required this.path, required this.name});
+
+  final String path;
+  final String name;
+
+  factory AlarmAudio.fromMap(Map<String, dynamic> m) => AlarmAudio(
+    path: m['path']?.toString() ?? '',
+    name: m['name']?.toString() ?? '',
+  );
 }
 
 /// 原生侧返回的系统状态快照。

@@ -41,6 +41,7 @@ class AlarmReceiver : BroadcastReceiver() {
         val minute = updated.optInt("minute", 0)
         val timeText = String.format("%02d:%02d", hour, minute)
         val label = updated.optString("label", "")
+        val soundPath = updated.optString("soundPath", "")
         AlarmRing.show(
             ctx,
             kind = AlarmRing.KIND_ALARM,
@@ -49,6 +50,7 @@ class AlarmReceiver : BroadcastReceiver() {
             title = label,
             detail = "",
             isOnce = isOnce,
+            soundPath = soundPath,
         )
     }
 }

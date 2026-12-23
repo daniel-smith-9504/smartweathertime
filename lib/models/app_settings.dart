@@ -21,7 +21,15 @@ class WeatherSection {
   static const String details = 'details';
   static const String life = 'life';
 
-  static const List<String> all = [nowcast, hourly, daily, air, sunMoon, details, life];
+  static const List<String> all = [
+    nowcast,
+    hourly,
+    daily,
+    air,
+    sunMoon,
+    details,
+    life,
+  ];
 
   static const Map<String, String> titles = {
     nowcast: '分钟级降水摘要',
@@ -53,7 +61,8 @@ class AppSettings {
     this.themeMode = AppThemeMode.system,
     this.hiddenSections = const <String>{},
     this.backgroundService = true,
-    this.weatherApi = WeatherApi.china,
+    this.weatherApi = WeatherApi.openMeteo,
+    this.weatherApiExplicit = false,
     this.geoProvider = IpGeoProvider.ipwhois,
     this.preciseLocation = true,
   });
@@ -70,6 +79,10 @@ class AppSettings {
 
   /// 天气接口（仅免 API Key 的公开接口）。
   final WeatherApi weatherApi;
+
+  /// 用户是否在设置里主动选择过天气接口。旧版本设置文件没有该标记时，
+  /// 一律按新默认值 Open-Meteo 处理；主动选择过则保留用户的选择。
+  final bool weatherApiExplicit;
 
   /// IP 粗略定位服务（仅在关闭 [preciseLocation] 或启动时静默定位使用）。
   final IpGeoProvider geoProvider;
@@ -89,47 +102,67 @@ class AppSettings {
     Set<String>? hiddenSections,
     bool? backgroundService,
     WeatherApi? weatherApi,
+    bool? weatherApiExplicit,
     IpGeoProvider? geoProvider,
     bool? preciseLocation,
-  }) =>
-      AppSettings(
-        tempUnit: tempUnit ?? this.tempUnit,
-        windUnit: windUnit ?? this.windUnit,
-        pressureUnit: pressureUnit ?? this.pressureUnit,
-        timeFormat24: timeFormat24 ?? this.timeFormat24,
-        themeMode: themeMode ?? this.themeMode,
-        hiddenSections: hiddenSections ?? this.hiddenSections,
-        backgroundService: backgroundService ?? this.backgroundService,
-        weatherApi: weatherApi ?? this.weatherApi,
-        geoProvider: geoProvider ?? this.geoProvider,
-        preciseLocation: preciseLocation ?? this.preciseLocation,
-      );
+  }) => AppSettings(
+    tempUnit: tempUnit ?? this.tempUnit,
+    windUnit: windUnit ?? this.windUnit,
+    pressureUnit: pressureUnit ?? this.pressureUnit,
+    timeFormat24: timeFormat24 ?? this.timeFormat24,
+    themeMode: themeMode ?? this.themeMode,
+    hiddenSections: hiddenSections ?? this.hiddenSections,
+    backgroundService: backgroundService ?? this.backgroundService,
+    weatherApi: weatherApi ?? this.weatherApi,
+    weatherApiExplicit:
+        weatherApiExplicit ??
+        (weatherApi != null ? true : this.weatherApiExplicit),
+    geoProvider: geoProvider ?? this.geoProvider,
+    preciseLocation: preciseLocation ?? this.preciseLocation,
+  );
 
   Map<String, dynamic> toJson() => {
-        'tempUnit': tempUnit.name,
-        'windUnit': windUnit.name,
-        'pressureUnit': pressureUnit.name,
-        'timeFormat24': timeFormat24,
-        'themeMode': themeMode.name,
-        'hiddenSections': hiddenSections.toList(),
-        'backgroundService': backgroundService,
-        'weatherApi': weatherApi.name,
-        'geoProvider': geoProvider.name,
-        'preciseLocation': preciseLocation,
-      };
+    'tempUnit': tempUnit.name,
+    'windUnit': windUnit.name,
+    'pressureUnit': pressureUnit.name,
+    'timeFormat24': timeFormat24,
+    'themeMode': themeMode.name,
+    'hiddenSections': hiddenSections.toList(),
+    'backgroundService': backgroundService,
+    'weatherApi': weatherApi.name,
+    'weatherApiExplicit':
+        weatherApiExplicit || weatherApi != WeatherApi.openMeteo,
+    'geoProvider': geoProvider.name,
+    'preciseLocation': preciseLocation,
+  };
 
   factory AppSettings.fromJson(Map<String, dynamic> j) => AppSettings(
-        tempUnit: TempUnit.values.firstWhere((e) => e.name == j['tempUnit'], orElse: () => TempUnit.celsius),
-        windUnit: WindUnit.values.firstWhere((e) => e.name == j['windUnit'], orElse: () => WindUnit.kmh),
-        pressureUnit:
-            PressureUnit.values.firstWhere((e) => e.name == j['pressureUnit'], orElse: () => PressureUnit.hpa),
-        timeFormat24: j['timeFormat24'] as bool? ?? true,
-        themeMode:
-            AppThemeMode.values.firstWhere((e) => e.name == j['themeMode'], orElse: () => AppThemeMode.system),
-        hiddenSections: ((j['hiddenSections'] as List?) ?? []).map((e) => e.toString()).toSet(),
-        backgroundService: j['backgroundService'] as bool? ?? true,
-        weatherApi: WeatherApi.fromId(j['weatherApi']?.toString()),
-        geoProvider: IpGeoProvider.fromId(j['geoProvider']?.toString()),
-        preciseLocation: j['preciseLocation'] as bool? ?? true,
-      );
+    tempUnit: TempUnit.values.firstWhere(
+      (e) => e.name == j['tempUnit'],
+      orElse: () => TempUnit.celsius,
+    ),
+    windUnit: WindUnit.values.firstWhere(
+      (e) => e.name == j['windUnit'],
+      orElse: () => WindUnit.kmh,
+    ),
+    pressureUnit: PressureUnit.values.firstWhere(
+      (e) => e.name == j['pressureUnit'],
+      orElse: () => PressureUnit.hpa,
+    ),
+    timeFormat24: j['timeFormat24'] as bool? ?? true,
+    themeMode: AppThemeMode.values.firstWhere(
+      (e) => e.name == j['themeMode'],
+      orElse: () => AppThemeMode.system,
+    ),
+    hiddenSections: ((j['hiddenSections'] as List?) ?? [])
+        .map((e) => e.toString())
+        .toSet(),
+    backgroundService: j['backgroundService'] as bool? ?? true,
+    weatherApi: j['weatherApiExplicit'] == true
+        ? WeatherApi.fromId(j['weatherApi']?.toString())
+        : WeatherApi.openMeteo,
+    weatherApiExplicit: j['weatherApiExplicit'] == true,
+    geoProvider: IpGeoProvider.fromId(j['geoProvider']?.toString()),
+    preciseLocation: j['preciseLocation'] as bool? ?? true,
+  );
 }

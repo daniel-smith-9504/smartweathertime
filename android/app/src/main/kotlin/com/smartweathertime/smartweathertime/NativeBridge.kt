@@ -9,13 +9,19 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
+import android.provider.OpenableColumns
 import android.provider.Settings
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
 import java.util.Locale
 
 /**
@@ -25,7 +31,14 @@ import java.util.Locale
 object NativeBridge {
     const val CHANNEL = "com.smartweathertime/native"
     const val REQ_NOTIFICATIONS = 4201
+    const val REQ_AUDIO_PERMISSION = 4202
+    const val REQ_PICK_AUDIO = 4301
     private var pendingPermissionResult: MethodChannel.Result? = null
+    private var pendingRecordResult: MethodChannel.Result? = null
+    private var pendingPickResult: MethodChannel.Result? = null
+    private var activeRecorder: MediaRecorder? = null
+    private var activeRecPath: String? = null
+    private var previewPlayer: MediaPlayer? = null
 
     fun handle(activity: Activity, call: MethodCall, result: MethodChannel.Result) {
         val c = activity.applicationContext
@@ -132,6 +145,14 @@ object NativeBridge {
             "getUpdateDownloadStatus" -> result.success(UpdateManager.status(c))
             "installUpdate" -> UpdateManager.install(activity, result)
             "consumeAlarmChanges" -> result.success(NativeStore.consumeOps(c))
+            "pickAlarmAudio" -> pickAlarmAudio(activity, result)
+            "startAlarmRecording" -> startAlarmRecording(activity, result)
+            "stopAlarmRecording" -> stopAlarmRecording(result)
+            "previewAlarmSound" -> result.success(previewAlarmSound(c, call.argument<String>("path") ?: ""))
+            "stopAlarmSoundPreview" -> {
+                stopPreview()
+                result.success(true)
+            }
             else -> result.notImplemented()
         }
     }
@@ -163,11 +184,208 @@ object NativeBridge {
         }
     }
 
-    fun onPermissionResult(requestCode: Int, grantResults: IntArray) {
-        if (requestCode != REQ_NOTIFICATIONS) return
+    fun onPermissionResult(activity: Activity, requestCode: Int, grantResults: IntArray) {
         val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
-        pendingPermissionResult?.success(granted)
-        pendingPermissionResult = null
+        if (requestCode == REQ_NOTIFICATIONS) {
+            pendingPermissionResult?.success(granted)
+            pendingPermissionResult = null
+            return
+        }
+        if (requestCode == REQ_AUDIO_PERMISSION) {
+            val r = pendingRecordResult
+            pendingRecordResult = null
+            r?.success(if (granted) beginRecording(activity) else false)
+        }
+    }
+
+    // ---------------- 闹钟自定义铃音 ----------------
+
+    private fun pickAlarmAudio(activity: Activity, result: MethodChannel.Result) {
+        try {
+            pendingPickResult?.success(null)
+            pendingPickResult = result
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("audio/*")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            activity.startActivityForResult(intent, REQ_PICK_AUDIO)
+        } catch (_: Exception) {
+            pendingPickResult = null
+            result.success(null)
+        }
+    }
+
+    fun onActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != REQ_PICK_AUDIO) return
+        val r = pendingPickResult ?: return
+        pendingPickResult = null
+        val uri = data?.data
+        if (resultCode != Activity.RESULT_OK || uri == null) {
+            r.success(null)
+            return
+        }
+        try {
+            var displayName = "所选音频"
+            try {
+                activity.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) {
+                        val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (idx >= 0) c.getString(idx)?.takeIf { it.isNotBlank() }?.let { displayName = it }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+            val safe = displayName.replace(Regex("[^a-zA-Z0-9._\\u4e00-\\u9fa5-]"), "_").take(40).ifBlank { "audio" }
+            val dir = File(activity.filesDir, "alarm_sounds").apply { mkdirs() }
+            val dest = File(dir, "picked_${System.currentTimeMillis()}_$safe")
+            val input = activity.contentResolver.openInputStream(uri)
+            if (input == null) {
+                r.success(null)
+                return
+            }
+            input.use { ins ->
+                FileOutputStream(dest).use { out -> ins.copyTo(out) }
+            }
+            if (!dest.exists() || dest.length() < 256 || dest.length() > 60L * 1024 * 1024) {
+                dest.delete()
+                r.success(null)
+                return
+            }
+            r.success(mapOf("path" to dest.absolutePath, "name" to displayName))
+        } catch (_: Exception) {
+            r.success(null)
+        }
+    }
+
+    private fun startAlarmRecording(activity: Activity, result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT >= 23 &&
+            activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+        ) {
+            try {
+                pendingRecordResult?.success(false)
+                pendingRecordResult = result
+                activity.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_AUDIO_PERMISSION)
+            } catch (_: Exception) {
+                pendingRecordResult = null
+                result.success(false)
+            }
+            return
+        }
+        result.success(beginRecording(activity))
+    }
+
+    private fun beginRecording(activity: Activity): Boolean {
+        stopPreview()
+        try {
+            activeRecorder?.let {
+                try {
+                    it.stop()
+                } catch (_: Exception) {
+                }
+                it.release()
+            }
+            activeRecorder = null
+            activeRecPath?.let { File(it).delete() }
+            val dir = File(activity.filesDir, "alarm_sounds").apply { mkdirs() }
+            val out = File(dir, "rec_${System.currentTimeMillis()}.m4a")
+            val rec = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(activity) else {
+                @Suppress("DEPRECATION")
+                MediaRecorder()
+            }
+            rec.setAudioSource(MediaRecorder.AudioSource.MIC)
+            rec.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            rec.setAudioEncodingBitRate(128000)
+            rec.setAudioSamplingRate(44100)
+            rec.setOutputFile(out.absolutePath)
+            rec.prepare()
+            rec.start()
+            activeRecorder = rec
+            activeRecPath = out.absolutePath
+            return true
+        } catch (_: Exception) {
+            try {
+                activeRecorder?.release()
+            } catch (_: Exception) {
+            }
+            activeRecorder = null
+            activeRecPath?.let { File(it).delete() }
+            activeRecPath = null
+            return false
+        }
+    }
+
+    private fun stopAlarmRecording(result: MethodChannel.Result) {
+        val rec = activeRecorder
+        val path = activeRecPath ?: ""
+        activeRecorder = null
+        activeRecPath = null
+        if (rec == null) {
+            result.success(null)
+            return
+        }
+        try {
+            rec.stop()
+        } catch (_: Exception) {
+            try {
+                rec.release()
+            } catch (_: Exception) {
+            }
+            if (path.isNotEmpty()) File(path).delete()
+            result.success(null)
+            return
+        }
+        try {
+            rec.release()
+        } catch (_: Exception) {
+        }
+        val f = File(path)
+        if (path.isEmpty() || !f.exists() || f.length() < 512) {
+            if (path.isNotEmpty()) f.delete()
+            result.success(null)
+            return
+        }
+        result.success(mapOf("path" to f.absolutePath, "name" to "我的录音"))
+    }
+
+    private fun previewAlarmSound(c: Context, path: String): Boolean {
+        stopPreview()
+        if (path.isEmpty()) return false
+        try {
+            val f = File(path)
+            if (!f.exists() || !f.canRead()) return false
+            val p = MediaPlayer()
+            p.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build(),
+            )
+            p.setDataSource(path)
+            p.prepare()
+            p.start()
+            previewPlayer = p
+            return true
+        } catch (_: Exception) {
+            try {
+                previewPlayer?.release()
+            } catch (_: Exception) {
+            }
+            previewPlayer = null
+            return false
+        }
+    }
+
+    private fun stopPreview() {
+        try {
+            previewPlayer?.stop()
+        } catch (_: Exception) {
+        }
+        try {
+            previewPlayer?.release()
+        } catch (_: Exception) {
+        }
+        previewPlayer = null
     }
 
     // ---------------- 状态 ----------------

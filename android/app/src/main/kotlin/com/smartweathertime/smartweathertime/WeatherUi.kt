@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.view.View
+import android.widget.RemoteViews
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -118,6 +120,18 @@ object WeatherUi {
         return SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ms))
     }
 
+    /** 相对更新时间，如「24 分钟前」「2 小时前」。 */
+    fun updatedAgo(ms: Long): String {
+        if (ms <= 0) return "天气常驻"
+        val diff = System.currentTimeMillis() - ms
+        if (diff < 60_000L) return "刚刚"
+        val mins = diff / 60_000L
+        if (mins < 60L) return "$mins 分钟前"
+        val hours = mins / 60L
+        if (hours < 24L) return "$hours 小时前"
+        return "${hours / 24L} 天前"
+    }
+
     // ---------------- 常驻通知 ----------------
 
     fun buildPersistentNotification(c: Context): Notification {
@@ -143,7 +157,6 @@ object WeatherUi {
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .addAction(Notification.Action.Builder(R.drawable.ic_stat_refresh, "刷新", refresh).build())
 
         val p = NativeStore.payload(c)
         if (p == null) {
@@ -157,22 +170,78 @@ object WeatherUi {
         val code = if (p.has("weatherCode")) p.optInt("weatherCode", -1) else -1
         val isDay = p.optBoolean("isDay", true)
         val label = if (code >= 0) weatherLabel(code) else p.optString("label", "天气")
-        val title = "${emoji(code, isDay)} $city $tempText · $label"
-
-        val parts = mutableListOf<String>()
-        if (p.has("hi") && p.has("lo") && !p.isNull("hi") && !p.isNull("lo")) {
-            parts.add("↑${fmtTemp(p.optDouble("hi", 0.0), unit)} ↓${fmtTemp(p.optDouble("lo", 0.0), unit)}")
-        }
-        if (p.has("aqi") && !p.isNull("aqi")) {
-            val aqi = p.optDouble("aqi", 0.0)
-            if (!aqi.isNaN()) parts.add("空气${aqiLevel(aqi)} ${aqi.roundToInt()}")
-        }
         val updated = p.optLong("updatedAt", 0L)
-        if (updated > 0) parts.add("${timeText(updated)} 更新")
-        val text = parts.joinToString(" · ")
+        val ago = updatedAgo(updated)
+        val lunar = p.optString("lunarText", "")
+        val cityLine = if (lunar.isNotEmpty()) "$city，$lunar" else city
 
-        b.setContentTitle(title)
-            .setContentText(text)
+        // 顶部头（折叠 / 展开共用）：温度 + 应用名 + 更新时间
+        fun bindHeader(v: RemoteViews) {
+            v.setTextViewText(R.id.notif_header_temp, tempText)
+            v.setTextViewText(R.id.notif_header_app, "晴时")
+            v.setTextViewText(R.id.notif_header_time, ago)
+            v.setOnClickPendingIntent(R.id.notif_root, open)
+            v.setOnClickPendingIntent(R.id.notif_refresh, refresh)
+        }
+
+        // 折叠态：仅顶部一行
+        val collapsed = RemoteViews(c.packageName, R.layout.notification_weather)
+        bindHeader(collapsed)
+        collapsed.setViewVisibility(R.id.notif_card, View.GONE)
+
+        // 展开态：白色圆角卡片（大温度 / 天气 / 空气质量 / 城市农历 + 未来 5 小时）
+        val views = RemoteViews(c.packageName, R.layout.notification_weather)
+        bindHeader(views)
+        views.setOnClickPendingIntent(R.id.notif_card, open)
+        views.setTextViewText(R.id.notif_temp, tempText)
+        views.setTextViewText(R.id.notif_label, label)
+        views.setTextViewText(R.id.notif_city, cityLine)
+        if (code >= 0) views.setImageViewResource(R.id.notif_current_icon, weatherIconRes(code, isDay))
+
+        val aqi = if (p.has("aqi") && !p.isNull("aqi")) p.optDouble("aqi", Double.NaN) else Double.NaN
+        if (!aqi.isNaN()) {
+            views.setTextViewText(R.id.notif_aqi, "空气质量 - ${aqiLevel(aqi)}")
+            views.setViewVisibility(R.id.notif_aqi, View.VISIBLE)
+        } else {
+            views.setViewVisibility(R.id.notif_aqi, View.GONE)
+        }
+
+        val hourCols = intArrayOf(
+            R.id.notif_hour_col_1, R.id.notif_hour_col_2, R.id.notif_hour_col_3, R.id.notif_hour_col_4, R.id.notif_hour_col_5
+        )
+        val hourTimeIds = intArrayOf(
+            R.id.notif_hour_time_1, R.id.notif_hour_time_2, R.id.notif_hour_time_3, R.id.notif_hour_time_4, R.id.notif_hour_time_5
+        )
+        val hourIconIds = intArrayOf(
+            R.id.notif_hour_icon_1, R.id.notif_hour_icon_2, R.id.notif_hour_icon_3, R.id.notif_hour_icon_4, R.id.notif_hour_icon_5
+        )
+        val hourTempIds = intArrayOf(
+            R.id.notif_hour_temp_1, R.id.notif_hour_temp_2, R.id.notif_hour_temp_3, R.id.notif_hour_temp_4, R.id.notif_hour_temp_5
+        )
+        val hourly = p.optJSONArray("hourly")
+        var shownHours = 0
+        for (i in 0 until 5) {
+            val h = hourly?.optJSONObject(i)
+            val hTemp = if (h != null && h.has("temp") && !h.isNull("temp")) h.optDouble("temp", Double.NaN) else Double.NaN
+            if (h == null || hTemp.isNaN()) {
+                views.setViewVisibility(hourCols[i], View.GONE)
+                continue
+            }
+            shownHours++
+            views.setViewVisibility(hourCols[i], View.VISIBLE)
+            views.setTextViewText(hourTimeIds[i], h.optString("label", ""))
+            views.setTextViewText(hourTempIds[i], fmtTemp(hTemp, unit))
+            val hCode = if (h.has("weatherCode")) h.optInt("weatherCode", -1) else -1
+            if (hCode >= 0) {
+                views.setImageViewResource(hourIconIds[i], weatherIconRes(hCode, h.optBoolean("isDay", true)))
+            }
+        }
+        views.setViewVisibility(R.id.notif_hourly_row, if (shownHours > 0) View.VISIBLE else View.GONE)
+
+        b.setCustomContentView(collapsed)
+            .setCustomBigContentView(views)
+            .setContentTitle("$tempText 晴时")
+            .setContentText("$label · $cityLine")
         return b.build()
     }
 

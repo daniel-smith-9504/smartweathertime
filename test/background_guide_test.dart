@@ -43,26 +43,28 @@ void main() {
       'widgetPinSupported': true,
     };
     NativeBridge.debugOverrideSupported = true;
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
-      calls.add(call);
-      switch (call.method) {
-        case 'getStatus':
-          return status;
-        case 'requestNotificationPermission':
-          return true;
-        case 'openAutoStartSettings':
-          return true;
-        case 'requestPinWidget':
-          return false;
-        default:
-          return true;
-      }
-    });
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          calls.add(call);
+          switch (call.method) {
+            case 'getStatus':
+              return status;
+            case 'requestNotificationPermission':
+              return true;
+            case 'openAutoStartSettings':
+              return true;
+            case 'requestPinWidget':
+              return false;
+            default:
+              return true;
+          }
+        });
   });
 
   tearDown(() {
     NativeBridge.debugOverrideSupported = null;
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null);
   });
 
   void sizePhone(WidgetTester tester, {double height = 932}) {
@@ -72,7 +74,11 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
   }
 
-  Future<void> pumpPage(WidgetTester tester, Widget home, {double height = 932}) async {
+  Future<void> pumpPage(
+    WidgetTester tester,
+    Widget home, {
+    double height = 932,
+  }) async {
     sizePhone(tester, height: height);
     await tester.pumpWidget(MaterialApp(theme: AppTheme.light(), home: home));
     await tester.pump();
@@ -83,10 +89,14 @@ void main() {
     const s = AppSettings();
     expect(s.backgroundService, isTrue);
     expect(s.copyWith(backgroundService: false).backgroundService, isFalse);
-    final restored = AppSettings.fromJson(jsonDecode(jsonEncode(s.copyWith(backgroundService: false).toJson())) as Map<String, dynamic>);
+    final restored = AppSettings.fromJson(
+      jsonDecode(jsonEncode(s.copyWith(backgroundService: false).toJson()))
+          as Map<String, dynamic>,
+    );
     expect(restored.backgroundService, isFalse);
     // 旧版本设置没有该字段时默认开启
-    final legacy = Map<String, dynamic>.from(s.toJson())..remove('backgroundService');
+    final legacy = Map<String, dynamic>.from(s.toJson())
+      ..remove('backgroundService');
     expect(AppSettings.fromJson(legacy).backgroundService, isTrue);
   });
 
@@ -97,15 +107,25 @@ void main() {
     expect(vendorGuideFor('oppo', 'OPPO').steps.join(), contains('耗电管理'));
     expect(vendorGuideFor('vivo', 'vivo').steps.join(), contains('i管家'));
     expect(vendorGuideFor('samsung', '三星').steps.join(), contains('从不停机的应用'));
-    expect(vendorGuideFor('google', 'Google Pixel').steps.join(), contains('电池优化'));
+    expect(
+      vendorGuideFor('google', 'Google Pixel').steps.join(),
+      contains('电池优化'),
+    );
     final other = vendorGuideFor('', 'Android');
     expect(other.title, contains('通用步骤'));
     expect(other.steps, isNotEmpty);
   });
 
   test('AppState 把闹钟、常驻服务与天气同步给原生层', () async {
-    final weather = FakeWeatherService(results: [buildSampleWeather(temp: 12.5, usAqi: 62)]);
-    final state = AppState(storage: await Storage.create(), weatherService: weather, geoService: FakeGeoService(), enableAutoRefresh: false);
+    final weather = FakeWeatherService(
+      results: [buildSampleWeather(temp: 12.5, usAqi: 62)],
+    );
+    final state = AppState(
+      storage: await Storage.create(),
+      weatherService: weather,
+      geoService: FakeGeoService(),
+      enableAutoRefresh: false,
+    );
     addTearDown(state.dispose);
     await state.init();
     // 等待 init 内部的异步同步完成
@@ -121,7 +141,9 @@ void main() {
     expect((bg.arguments as Map)['enabled'], isTrue, reason: '默认开启天气常驻通知');
 
     final weatherCall = calls.lastWhere((c) => c.method == 'setWeather');
-    final payload = jsonDecode((weatherCall.arguments as Map)['weather'] as String) as Map<String, dynamic>;
+    final payload = jsonDecode(
+      (weatherCall.arguments as Map)['weather'] as String,
+    ) as Map<String, dynamic>;
     expect(payload['cityName'], '北京');
     expect(payload['temp'], 12.5);
     expect(payload['isDay'], isTrue);
@@ -139,10 +161,22 @@ void main() {
     // 保存闹钟 → 同步完整字段
     calls.clear();
     final snoozeAt = DateTime(2026, 12, 22, 7, 35);
-    await state.saveAlarm(Alarm(id: 'a1', hour: 7, minute: 30, label: '起床', repeatDays: {5, 1, 2, 3, 4}, snoozeUntil: snoozeAt));
-    await state.saveAlarm(const Alarm(id: 'a2', hour: 22, minute: 0, enabled: false));
+    await state.saveAlarm(
+      Alarm(
+        id: 'a1',
+        hour: 7,
+        minute: 30,
+        label: '起床',
+        repeatDays: {5, 1, 2, 3, 4},
+        snoozeUntil: snoozeAt,
+      ),
+    );
+    await state.saveAlarm(
+      const Alarm(id: 'a2', hour: 22, minute: 0, enabled: false),
+    );
     final sync = calls.lastWhere((c) => c.method == 'syncAlarms');
-    final alarms = jsonDecode((sync.arguments as Map)['alarms'] as String) as List;
+    final alarms =
+        jsonDecode((sync.arguments as Map)['alarms'] as String) as List;
     expect(alarms, hasLength(2));
     final first = alarms[0] as Map<String, dynamic>;
     expect(first['id'], 'a1');
@@ -163,22 +197,37 @@ void main() {
     calls.clear();
     await state.deleteAlarm('a2');
     final sync2 = calls.lastWhere((c) => c.method == 'syncAlarms');
-    expect(jsonDecode((sync2.arguments as Map)['alarms'] as String) as List, hasLength(1));
+    expect(
+      jsonDecode((sync2.arguments as Map)['alarms'] as String) as List,
+      hasLength(1),
+    );
 
     // 设置变化：单位切换会重推天气；关闭常驻通知会停止前台服务
     calls.clear();
-    await state.updateSettings(state.settings.copyWith(tempUnit: TempUnit.fahrenheit, backgroundService: false));
+    await state.updateSettings(
+      state.settings.copyWith(
+        tempUnit: TempUnit.fahrenheit,
+        backgroundService: false,
+      ),
+    );
     final bg2 = calls.lastWhere((c) => c.method == 'setBackgroundService');
     expect((bg2.arguments as Map)['enabled'], isFalse);
     final weather2 = calls.lastWhere((c) => c.method == 'setWeather');
-    final payload2 = jsonDecode((weather2.arguments as Map)['weather'] as String) as Map<String, dynamic>;
+    final payload2 = jsonDecode(
+      (weather2.arguments as Map)['weather'] as String,
+    ) as Map<String, dynamic>;
     expect(payload2['tempUnit'], 'fahrenheit');
-    expect(payload2['api'], 'china');
-    expect(payload2['sourceLabel'], '中国天气');
+    expect(payload2['api'], 'openMeteo');
+    expect(payload2['sourceLabel'], 'Open-Meteo');
   });
 
   test('AppState 恢复前台时合并原生响铃界面的停止与稍后提醒', () async {
-    final state = AppState(storage: await Storage.create(), weatherService: FakeWeatherService(), geoService: FakeGeoService(), enableAutoRefresh: false);
+    final state = AppState(
+      storage: await Storage.create(),
+      weatherService: FakeWeatherService(),
+      geoService: FakeGeoService(),
+      enableAutoRefresh: false,
+    );
     addTearDown(state.dispose);
     await state.init();
     for (var i = 0; i < 8; i++) {
@@ -186,20 +235,40 @@ void main() {
     }
     final until = DateTime(2026, 12, 21, 7, 35);
     await state.saveAlarm(const Alarm(id: 'a1', hour: 6, minute: 30));
-    await state.saveAlarm(const Alarm(id: 'a2', hour: 7, minute: 0, repeatDays: {1, 2, 3, 4, 5}, snoozeUntil: null));
-    await state.saveAlarm(Alarm(id: 'other', hour: 9, minute: 0, snoozeUntil: DateTime(2026, 12, 21, 9, 5)));
+    await state.saveAlarm(
+      const Alarm(
+        id: 'a2',
+        hour: 7,
+        minute: 0,
+        repeatDays: {1, 2, 3, 4, 5},
+        snoozeUntil: null,
+      ),
+    );
+    await state.saveAlarm(
+      Alarm(
+        id: 'other',
+        hour: 9,
+        minute: 0,
+        snoozeUntil: DateTime(2026, 12, 21, 9, 5),
+      ),
+    );
 
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
-      calls.add(call);
-      if (call.method == 'consumeAlarmChanges') {
-        return jsonEncode([
-          {'id': 'a1', 'op': 'stop'},
-          {'id': 'a2', 'op': 'snooze', 'until': until.millisecondsSinceEpoch},
-          {'id': 'missing', 'op': 'stop'},
-        ]);
-      }
-      return true;
-    });
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          calls.add(call);
+          if (call.method == 'consumeAlarmChanges') {
+            return jsonEncode([
+              {'id': 'a1', 'op': 'stop'},
+              {
+                'id': 'a2',
+                'op': 'snooze',
+                'until': until.millisecondsSinceEpoch,
+              },
+              {'id': 'missing', 'op': 'stop'},
+            ]);
+          }
+          return true;
+        });
     calls.clear();
     await state.syncWithNativeOnResume();
 
@@ -210,26 +279,41 @@ void main() {
     expect(a1.snoozeUntil, isNull);
     expect(a2.enabled, isTrue, reason: '重复闹钟稍后提醒期间保持开启');
     expect(a2.snoozeUntil, until);
-    expect(other.snoozeUntil, DateTime(2026, 12, 21, 9, 5), reason: '未涉及的闹钟保持不变');
+    expect(
+      other.snoozeUntil,
+      DateTime(2026, 12, 21, 9, 5),
+      reason: '未涉及的闹钟保持不变',
+    );
 
     // 新的状态已持久化，并重新同步给原生层
     final storage = await Storage.create();
     final saved = (storage.readJson(Storage.kAlarms) as List).cast<Map>();
     expect(saved.firstWhere((e) => e['id'] == 'a1')['enabled'], isFalse);
-    expect(DateTime.parse(saved.firstWhere((e) => e['id'] == 'a2')['snoozeUntil'] as String), until);
+    expect(
+      DateTime.parse(
+        saved.firstWhere((e) => e['id'] == 'a2')['snoozeUntil'] as String,
+      ),
+      until,
+    );
     final sync = calls.lastWhere((c) => c.method == 'syncAlarms');
-    final pushed = (jsonDecode((sync.arguments as Map)['alarms'] as String) as List).cast<Map>();
-    expect(pushed.firstWhere((e) => e['id'] == 'a2')['snoozeUntil'], until.millisecondsSinceEpoch);
+    final pushed = (jsonDecode(
+      (sync.arguments as Map)['alarms'] as String,
+    ) as List).cast<Map>();
+    expect(
+      pushed.firstWhere((e) => e['id'] == 'a2')['snoozeUntil'],
+      until.millisecondsSinceEpoch,
+    );
 
     // 重复闹钟收到 stop：保持开启、清除稍后提醒
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'consumeAlarmChanges') {
-        return jsonEncode([
-          {'id': 'a2', 'op': 'stop'},
-        ]);
-      }
-      return true;
-    });
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'consumeAlarmChanges') {
+            return jsonEncode([
+              {'id': 'a2', 'op': 'stop'},
+            ]);
+          }
+          return true;
+        });
     await state.syncWithNativeOnResume();
     final a2b = state.alarms.firstWhere((a) => a.id == 'a2');
     expect(a2b.enabled, isTrue);
@@ -308,22 +392,38 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, '允许通知'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
-    expect(calls.where((c) => c.method == 'requestNotificationPermission'), hasLength(1));
+    expect(
+      calls.where((c) => c.method == 'requestNotificationPermission'),
+      hasLength(1),
+    );
     expect(calls.any((c) => c.method == 'openNotificationSettings'), isFalse);
   });
 
   testWidgets('设置页：显示后台运行与通知分区，开关与引导页联动', (tester) async {
-    final state = AppState(storage: await Storage.create(), weatherService: FakeWeatherService(), geoService: FakeGeoService(), enableAutoRefresh: false);
+    final state = AppState(
+      storage: await Storage.create(),
+      weatherService: FakeWeatherService(),
+      geoService: FakeGeoService(),
+      enableAutoRefresh: false,
+    );
     addTearDown(state.dispose);
     await state.init();
     await pumpPage(tester, AppScope(state: state, child: const SettingsPage()));
 
     final scrollable = find.byType(Scrollable).first;
-    await tester.scrollUntilVisible(find.text('后台运行与通知'), 300, scrollable: scrollable);
+    await tester.scrollUntilVisible(
+      find.text('后台运行与通知'),
+      300,
+      scrollable: scrollable,
+    );
     await tester.pump();
     expect(find.text('后台运行与通知'), findsOneWidget);
 
-    await tester.scrollUntilVisible(find.text('天气常驻通知'), 250, scrollable: scrollable);
+    await tester.scrollUntilVisible(
+      find.text('天气常驻通知'),
+      250,
+      scrollable: scrollable,
+    );
     await tester.pump();
     expect(find.text('天气常驻通知'), findsOneWidget);
     expect(find.text('通知权限'), findsOneWidget);
@@ -337,7 +437,9 @@ void main() {
 
     // 关闭常驻通知开关 → 原生 setBackgroundService(false)
     calls.clear();
-    final tile = find.ancestor(of: find.text('天气常驻通知'), matching: find.byType(Row)).first;
+    final tile = find
+        .ancestor(of: find.text('天气常驻通知'), matching: find.byType(Row))
+        .first;
     final toggle = find.descendant(of: tile, matching: find.byType(Switch));
     expect(toggle, findsOneWidget);
     await tester.tap(toggle);
@@ -358,7 +460,11 @@ void main() {
     expect(find.textContaining('长按桌面空白处'), findsWidgets);
 
     // 进入后台运行保护指南
-    await tester.scrollUntilVisible(find.text("后台运行保护指南（Don't kill my app）"), 300, scrollable: scrollable);
+    await tester.scrollUntilVisible(
+      find.text("后台运行保护指南（Don't kill my app）"),
+      300,
+      scrollable: scrollable,
+    );
     await tester.pump();
     await tester.tap(find.text("后台运行保护指南（Don't kill my app）"));
     await tester.pump();
@@ -372,13 +478,26 @@ void main() {
   });
 
   testWidgets('设置页：可切换免 Key 天气接口与 IP 定位服务', (tester) async {
-    final state = AppState(storage: await Storage.create(), weatherService: FakeWeatherService(), geoService: FakeGeoService(), enableAutoRefresh: false);
+    final state = AppState(
+      storage: await Storage.create(),
+      weatherService: FakeWeatherService(),
+      geoService: FakeGeoService(),
+      enableAutoRefresh: false,
+    );
     addTearDown(state.dispose);
     await state.init();
-    await pumpPage(tester, AppScope(state: state, child: const SettingsPage()), height: 2400);
+    await pumpPage(
+      tester,
+      AppScope(state: state, child: const SettingsPage()),
+      height: 2400,
+    );
 
     final scrollable = find.byType(Scrollable).first;
-    await tester.scrollUntilVisible(find.text('天气数据源'), 300, scrollable: scrollable);
+    await tester.scrollUntilVisible(
+      find.text('天气数据源'),
+      300,
+      scrollable: scrollable,
+    );
     await tester.pump();
     expect(find.text('天气数据源'), findsOneWidget);
     expect(find.text('Open-Meteo'), findsOneWidget);
@@ -389,45 +508,71 @@ void main() {
     // 数据源选项不再显示大段说明小字、接口地址与底部提示段落
     expect(find.textContaining('逐小时 48 小时'), findsNothing);
     expect(find.textContaining('接口地址：api.open-meteo.com'), findsNothing);
-    expect(find.textContaining('接口地址：weatherapi.market.xiaomi.com'), findsNothing);
+    expect(
+      find.textContaining('接口地址：weatherapi.market.xiaomi.com'),
+      findsNothing,
+    );
     expect(find.textContaining('切换后立即用新接口'), findsNothing);
 
-    // 默认天气接口为中国天气
-    expect(state.settings.weatherApi, WeatherApi.china);
-
-    // 切换到 Open-Meteo：设置持久化，并把新的 api / sourceLabel 同步给原生层
-    await tester.scrollUntilVisible(find.text('Open-Meteo'), 200, scrollable: scrollable);
-    await tester.pump();
-    await tester.tap(find.text('Open-Meteo'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
+    // 默认天气接口为 Open-Meteo
     expect(state.settings.weatherApi, WeatherApi.openMeteo);
-    expect(state.settings.toJson()['weatherApi'], 'openMeteo');
-    final weather = calls.lastWhere((c) => c.method == 'setWeather');
-    final payload = jsonDecode((weather.arguments as Map)['weather'] as String) as Map<String, dynamic>;
-    expect(payload['api'], 'openMeteo');
-    expect(payload['sourceLabel'], 'Open-Meteo');
 
-    // 切换回中国天气（参考 Breezy Weather 的小米天气接口）：设置持久化并同步给原生层
-    calls.clear();
-    await tester.scrollUntilVisible(find.text('中国天气'), 200, scrollable: scrollable);
+    // 切换到中国天气（参考 Breezy Weather 的小米天气接口）：设置持久化并同步给原生层
+    await tester.scrollUntilVisible(
+      find.text('中国天气'),
+      200,
+      scrollable: scrollable,
+    );
     await tester.pump();
     await tester.tap(find.text('中国天气'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     expect(state.settings.weatherApi, WeatherApi.china);
     expect(state.settings.toJson()['weatherApi'], 'china');
+    expect(state.settings.toJson()['weatherApiExplicit'], isTrue);
     final cnWeather = calls.lastWhere((c) => c.method == 'setWeather');
-    final cnPayload = jsonDecode((cnWeather.arguments as Map)['weather'] as String) as Map<String, dynamic>;
+    final cnPayload = jsonDecode(
+      (cnWeather.arguments as Map)['weather'] as String,
+    ) as Map<String, dynamic>;
     expect(cnPayload['api'], 'china');
     expect(cnPayload['sourceLabel'], '中国天气');
 
+    // 切换回 Open-Meteo：设置持久化，并把新的 api / sourceLabel 同步给原生层
+    calls.clear();
+    await tester.scrollUntilVisible(
+      find.text('Open-Meteo'),
+      200,
+      scrollable: scrollable,
+    );
+    await tester.pump();
+    await tester.tap(find.text('Open-Meteo'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(state.settings.weatherApi, WeatherApi.openMeteo);
+    expect(state.settings.toJson()['weatherApi'], 'openMeteo');
+    expect(state.settings.toJson()['weatherApiExplicit'], isTrue);
+    final weather = calls.lastWhere((c) => c.method == 'setWeather');
+    final payload = jsonDecode(
+      (weather.arguments as Map)['weather'] as String,
+    ) as Map<String, dynamic>;
+    expect(payload['api'], 'openMeteo');
+    expect(payload['sourceLabel'], 'Open-Meteo');
+
     // 定位方式：默认优先系统定位；开关可切回 IP 粗略定位
-    await tester.scrollUntilVisible(find.text('优先使用系统定位（更准确）'), 250, scrollable: scrollable);
+    await tester.scrollUntilVisible(
+      find.text('优先使用系统定位（更准确）'),
+      250,
+      scrollable: scrollable,
+    );
     await tester.pump();
     expect(state.settings.preciseLocation, isTrue);
-    final preciseRow = find.ancestor(of: find.text('优先使用系统定位（更准确）'), matching: find.byType(Row)).first;
-    final preciseSwitch = find.descendant(of: preciseRow, matching: find.byType(Switch));
+    final preciseRow = find
+        .ancestor(of: find.text('优先使用系统定位（更准确）'), matching: find.byType(Row))
+        .first;
+    final preciseSwitch = find.descendant(
+      of: preciseRow,
+      matching: find.byType(Switch),
+    );
     expect(preciseSwitch, findsOneWidget);
     await tester.tap(preciseSwitch);
     await tester.pump();
@@ -438,7 +583,11 @@ void main() {
     expect(state.settings.preciseLocation, isTrue);
 
     // 定位服务只保留 ipwho.is / ip.sb 两个 IP 选项（外加系统定位）
-    await tester.scrollUntilVisible(find.text('IP 定位服务'), 200, scrollable: scrollable);
+    await tester.scrollUntilVisible(
+      find.text('IP 定位服务'),
+      200,
+      scrollable: scrollable,
+    );
     await tester.pump();
     expect(find.text('ipwho.is'), findsOneWidget);
     expect(find.text('ip.sb'), findsOneWidget);
@@ -447,7 +596,11 @@ void main() {
     expect(find.text('ipapi.is'), findsNothing);
 
     // 切换 IP 定位服务为 ip.sb
-    await tester.scrollUntilVisible(find.text('ip.sb'), 200, scrollable: scrollable);
+    await tester.scrollUntilVisible(
+      find.text('ip.sb'),
+      200,
+      scrollable: scrollable,
+    );
     await tester.pump();
     await tester.tap(find.text('ip.sb'));
     await tester.pump();
@@ -467,12 +620,20 @@ void main() {
     expect(state.settings.geoProvider, IpGeoProvider.ipSb);
 
     // 数据与隐私一节动态反映当前数据源
-    await tester.scrollUntilVisible(find.text('数据与隐私'), 300, scrollable: scrollable);
+    await tester.scrollUntilVisible(
+      find.text('数据与隐私'),
+      300,
+      scrollable: scrollable,
+    );
     await tester.pump();
-    expect(find.textContaining('当前使用 中国天气'), findsOneWidget);
+    expect(find.textContaining('当前使用 Open-Meteo'), findsOneWidget);
     expect(find.textContaining('ip.sb 通过 IP 粗略定位'), findsOneWidget);
-    await tester.scrollUntilVisible(find.textContaining('版本 1.11.0'), 300, scrollable: scrollable);
-    expect(find.textContaining('版本 1.11.0'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.textContaining('版本 1.12.0'),
+      300,
+      scrollable: scrollable,
+    );
+    expect(find.textContaining('版本 1.12.0'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

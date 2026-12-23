@@ -9,7 +9,8 @@ class Storage {
 
   final SharedPreferences _prefs;
 
-  static Future<Storage> create() async => Storage(await SharedPreferences.getInstance());
+  static Future<Storage> create() async =>
+      Storage(await SharedPreferences.getInstance());
 
   static const String kSettings = 'swt.settings';
   static const String kCities = 'swt.cities';
@@ -18,6 +19,7 @@ class Storage {
   static const String kEvents = 'swt.events';
   static const String kAlarms = 'swt.alarms';
   static const String kWorldClocks = 'swt.worldClocks';
+  static const String kCountdowns = 'swt.countdowns';
   static const String kInitialized = 'swt.initialized';
 
   dynamic readJson(String key) {

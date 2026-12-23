@@ -23,7 +23,8 @@ void main() {
     addTearDown(() => NativeBridge.debugOverrideSupported = null);
     const channel = MethodChannel('com.smartweathertime/native');
     final setWeatherPayloads = <String>[];
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'setWeather') {
         final args = Map<String, dynamic>.from(call.arguments as Map);
@@ -74,5 +75,14 @@ void main() {
       expect(d['label'], anyOf('周一', '周二', '周三', '周四', '周五', '周六', '周日'));
       expect(d['isDay'], isFalse);
     }
+
+    // 未来 5 小时：供 Breezy 风格天气通知展示小时条。
+    final hourly = payload['hourly'] as List;
+    expect(hourly, hasLength(5));
+    final h0 = hourly.first as Map<String, dynamic>;
+    expect(h0['label'], matches(RegExp(r'^\d{2}:00$')));
+    expect(h0['temp'], isNotNull);
+    expect(h0['weatherCode'], isA<int>());
+    expect(h0['isDay'], isA<bool>());
   });
 }

@@ -24,43 +24,49 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     // 测试环境默认平台是 Android，AppState 会通过原生通道同步闹钟/天气/常驻服务；
     // 这里模拟一个“原生端已收到并应答”的宿主，避免真实的平台消息在 fake async 里永远等待。
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(nativeChannel, (call) async {
-      switch (call.method) {
-        case 'getStatus':
-          return <String, dynamic>{
-            'sdkInt': 35,
-            'manufacturer': 'Xiaomi',
-            'brand': 'Redmi',
-            'model': 'Test',
-            'vendorSlug': 'xiaomi',
-            'vendorName': '小米 / 红米',
-            'notificationsEnabled': true,
-            'exactAlarmAllowed': true,
-            'canUseFullScreenIntent': true,
-            'ignoringBatteryOptimizations': true,
-            'serviceRunning': true,
-            'serviceEnabled': true,
-            'widgetPinSupported': true,
-          };
-        case 'requestNotificationPermission':
-          return true;
-        case 'requestPinWidget':
-        case 'openAutoStartSettings':
-          return false;
-        case 'consumeAlarmChanges':
-          return '[]';
-        default:
-          return true;
-      }
-    });
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(nativeChannel, (call) async {
+          switch (call.method) {
+            case 'getStatus':
+              return <String, dynamic>{
+                'sdkInt': 35,
+                'manufacturer': 'Xiaomi',
+                'brand': 'Redmi',
+                'model': 'Test',
+                'vendorSlug': 'xiaomi',
+                'vendorName': '小米 / 红米',
+                'notificationsEnabled': true,
+                'exactAlarmAllowed': true,
+                'canUseFullScreenIntent': true,
+                'ignoringBatteryOptimizations': true,
+                'serviceRunning': true,
+                'serviceEnabled': true,
+                'widgetPinSupported': true,
+              };
+            case 'requestNotificationPermission':
+              return true;
+            case 'requestPinWidget':
+            case 'openAutoStartSettings':
+              return false;
+            case 'consumeAlarmChanges':
+              return '[]';
+            default:
+              return true;
+          }
+        });
   });
 
   tearDown(() {
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(nativeChannel, null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(nativeChannel, null);
   });
 
   /// 以手机尺寸（430×932 逻辑像素）启动完整应用，并等待首帧与后台刷新完成。
-  Future<AppState> pumpApp(WidgetTester tester, {FakeWeatherService? weather, AppState? reuse}) async {
+  Future<AppState> pumpApp(
+    WidgetTester tester, {
+    FakeWeatherService? weather,
+    AppState? reuse,
+  }) async {
     tester.view.physicalSize = const Size(430, 932);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -125,7 +131,9 @@ void main() {
     expect(find.text('°C'), findsOneWidget);
     expect(find.text('°F'), findsNothing);
 
-    await state.updateSettings(state.settings.copyWith(tempUnit: TempUnit.fahrenheit));
+    await state.updateSettings(
+      state.settings.copyWith(tempUnit: TempUnit.fahrenheit),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
@@ -180,7 +188,9 @@ void main() {
   });
 
   testWidgets('接口返回 15 天时完整展示 15 天预报（不再截断为 7 天）', (tester) async {
-    final weather = FakeWeatherService(results: [buildSampleWeather(dailyCount: 15)]);
+    final weather = FakeWeatherService(
+      results: [buildSampleWeather(dailyCount: 15)],
+    );
     await pumpApp(tester, weather: weather);
 
     expect(find.textContaining('15 天预报'), findsWidgets);
@@ -217,12 +227,16 @@ void main() {
 
     // 默认跟随系统（测试环境为浅色）
     expect(brightness(), Brightness.light);
-    await state.updateSettings(state.settings.copyWith(themeMode: AppThemeMode.dark));
+    await state.updateSettings(
+      state.settings.copyWith(themeMode: AppThemeMode.dark),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(brightness(), Brightness.dark);
 
-    await state.updateSettings(state.settings.copyWith(themeMode: AppThemeMode.light));
+    await state.updateSettings(
+      state.settings.copyWith(themeMode: AppThemeMode.light),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(brightness(), Brightness.light);
@@ -240,6 +254,8 @@ void main() {
     expect(find.textContaining('宜'), findsWidgets);
 
     // 打开添加日程弹层
+    await tester.ensureVisible(find.text('添加日程').first);
+    await tester.pump();
     await tester.tap(find.text('添加日程').first);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
@@ -258,7 +274,10 @@ void main() {
     expect(find.text('保存日程'), findsNothing);
     expect(state.events.length, 1);
     expect(state.events.single.title, '项目周会');
-    expect(state.events.single.date, '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}');
+    expect(
+      state.events.single.date,
+      '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}',
+    );
     expect(find.text('项目周会'), findsWidgets);
 
     await unmount(tester);
@@ -350,7 +369,6 @@ void main() {
     await unmount(tester);
   });
 
-
   testWidgets('计时器：自定义时长支持按秒设置', (tester) async {
     await pumpApp(tester);
     await tapTab(tester, '时钟');
@@ -380,17 +398,21 @@ void main() {
   });
 
   testWidgets('天气预警：主页显示预警卡片，点击可查看完整预警内容', (tester) async {
-    final weather = FakeWeatherService(results: [
-      buildSampleWeather().copyWith(alerts: const [
-        WeatherAlert(
-          alertId: 'a1',
-          headline: '霍州市气象台发布大风黄色预警信号',
-          description: '预计未来 12 小时内霍州市部分乡镇将出现 7 级以上大风，请注意防范。',
-          severity: 'moderate',
-          color: 0xFFF4CF00,
+    final weather = FakeWeatherService(
+      results: [
+        buildSampleWeather().copyWith(
+          alerts: const [
+            WeatherAlert(
+              alertId: 'a1',
+              headline: '霍州市气象台发布大风黄色预警信号',
+              description: '预计未来 12 小时内霍州市部分乡镇将出现 7 级以上大风，请注意防范。',
+              severity: 'moderate',
+              color: 0xFFF4CF00,
+            ),
+          ],
         ),
-      ]),
-    ]);
+      ],
+    );
     await pumpApp(tester, weather: weather);
     expect(find.text('霍州市气象台发布大风黄色预警信号'), findsOneWidget);
     await tester.ensureVisible(find.text('霍州市气象台发布大风黄色预警信号'));
@@ -400,6 +422,111 @@ void main() {
     expect(find.text('天气预警'), findsWidgets);
     expect(find.textContaining('7 级以上大风'), findsWidgets);
     expect(find.text('黄色预警'), findsWidgets);
+    await unmount(tester);
+  });
+
+  testWidgets('日历：展示今日诗句与今日宜，并提供纪念日入口', (tester) async {
+    await pumpApp(tester);
+    await tapTab(tester, '日历');
+
+    expect(find.textContaining('今日 · '), findsOneWidget);
+    expect(find.text('今日宜'), findsOneWidget);
+    expect(find.text('纪念日倒计时'), findsOneWidget);
+    expect(find.textContaining('今日'), findsWidgets);
+    expect(tester.takeException(), isNull);
+    await unmount(tester);
+  });
+
+  testWidgets('倒计时：进入纪念日页，含圣诞树/跨年摩天轮与预置项，可添加生日', (tester) async {
+    final state = await pumpApp(tester);
+    await tapTab(tester, '日历');
+
+    await tester.tap(find.text('纪念日倒计时'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+
+    expect(find.text('我的纪念日'), findsOneWidget);
+    expect(find.text('圣诞节'), findsOneWidget);
+    expect(find.text('跨年'), findsOneWidget);
+    expect(find.textContaining('圣诞树'), findsWidgets);
+    expect(find.textContaining('跨年摩天轮'), findsWidgets);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byTooltip('添加纪念日'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('快捷选择'), findsOneWidget);
+
+    await tester.tap(find.text('🎂 生日'));
+    await tester.pump();
+    final add = find.text('添加');
+    await tester.ensureVisible(add);
+    await tester.pump();
+    await tester.tap(add);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(state.countdowns.any((e) => e.title == '生日'), isTrue);
+
+    await unmount(tester);
+  });
+
+  testWidgets('闹钟：编辑弹层支持选择音频与自行录音', (tester) async {
+    const nativeChannel = MethodChannel('com.smartweathertime/native');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(nativeChannel, (call) async {
+          if (call.method == 'pickAlarmAudio') {
+            return <String, dynamic>{
+              'path': '/data/files/alarm_sounds/rain.mp3',
+              'name': '雨声.mp3',
+            };
+          }
+          if (call.method == 'startAlarmRecording') return true;
+          if (call.method == 'stopAlarmRecording') {
+            return <String, dynamic>{
+              'path': '/data/files/alarm_sounds/rec_1.m4a',
+              'name': '我的录音',
+            };
+          }
+          if (call.method == 'previewAlarmSound') return true;
+          return true;
+        });
+
+    await pumpApp(tester);
+    await tapTab(tester, '时钟');
+    await tester.tap(find.text('闹钟').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    final addBtn = find.text('添加闹钟');
+    await tester.ensureVisible(addBtn);
+    await tester.pump();
+    await tester.tap(addBtn);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    final soundTitle = find.text('闹钟铃声');
+    await tester.ensureVisible(soundTitle);
+    await tester.pump();
+    expect(find.text('选择音频'), findsOneWidget);
+    expect(find.text('自己录音'), findsOneWidget);
+
+    await tester.tap(find.text('选择音频'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('雨声.mp3'), findsWidgets);
+
+    await tester.tap(find.text('自己录音'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('停止录音'), findsOneWidget);
+    expect(find.textContaining('正在录音'), findsWidgets);
+
+    await tester.tap(find.text('停止录音'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('我的录音'), findsWidgets);
+    expect(tester.takeException(), isNull);
+
     await unmount(tester);
   });
 }

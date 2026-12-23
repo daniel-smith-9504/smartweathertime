@@ -1,0 +1,229 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 天气常驻通知：对齐 Breezy Weather 通知样式（顶部温度 + 应用名 + 更新时间；白色圆角卡片内大温度 / 天气 / 空气质量 / 城市农历 + 未来 5 小时）。 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/notif_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="18dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="6dp">
+
+        <TextView
+            android:id="@+id/notif_header_temp"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-medium"
+            android:includeFontPadding="false"
+            android:text="--"
+            android:textColor="#FF3C4043"
+            android:textSize="24sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/notif_header_app"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:text="晴时"
+            android:textColor="#FF3C4043"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/notif_header_time"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="刚刚更新"
+            android:textColor="#FF5F6368"
+            android:textSize="12.5sp" />
+
+        <ImageView
+            android:id="@+id/notif_refresh"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:contentDescription="刷新"
+            android:padding="6dp"
+            android:src="@drawable/ic_stat_refresh"
+            android:tint="#FF70757A" />
+
+        <ImageView
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:contentDescription="展开"
+            android:src="@drawable/ic_notif_chevron" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/notif_card"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:layout_marginEnd="10dp"
+        android:layout_marginBottom="10dp"
+        android:background="@drawable/notif_weather_bg"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingTop="14dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="14dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/notif_current_icon"
+                android:layout_width="70dp"
+                android:layout_height="70dp"
+                android:contentDescription="@null"
+                android:src="@drawable/weather_cloudy" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/notif_temp"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-black"
+                        android:includeFontPadding="false"
+                        android:text="--"
+                        android:textColor="#FF202124"
+                        android:textSize="46sp" />
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/notif_label"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:maxLines="1"
+                            android:text="天气"
+                            android:textColor="#FF202124"
+                            android:textSize="19sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/notif_aqi"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:maxLines="1"
+                            android:text=""
+                            android:textColor="#FF5F6368"
+                            android:textSize="12.5sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/notif_city"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="5dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="城市 · 农历"
+                    android:textColor="#FF5F6368"
+                    android:textSize="12.5sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/notif_hourly_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="horizontal"
+            android:paddingTop="10dp"
+            android:weightSum="5">
+
+            <LinearLayout
+                android:id="@+id/notif_hour_col_1"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center_horizontal"
+                android:orientation="vertical">
+                <TextView android:id="@+id/notif_hour_time_1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="21:00" android:textColor="#FF3C4043" android:textSize="12sp" android:textStyle="bold" />
+                <ImageView android:id="@+id/notif_hour_icon_1" android:layout_width="32dp" android:layout_height="32dp" android:layout_marginTop="4dp" android:contentDescription="@null" android:src="@drawable/weather_cloudy" />
+                <TextView android:id="@+id/notif_hour_temp_1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="--" android:textColor="#FF202124" android:textSize="14sp" android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/notif_hour_col_2"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center_horizontal"
+                android:orientation="vertical">
+                <TextView android:id="@+id/notif_hour_time_2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="22:00" android:textColor="#FF3C4043" android:textSize="12sp" android:textStyle="bold" />
+                <ImageView android:id="@+id/notif_hour_icon_2" android:layout_width="32dp" android:layout_height="32dp" android:layout_marginTop="4dp" android:contentDescription="@null" android:src="@drawable/weather_cloudy" />
+                <TextView android:id="@+id/notif_hour_temp_2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="--" android:textColor="#FF202124" android:textSize="14sp" android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/notif_hour_col_3"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center_horizontal"
+                android:orientation="vertical">
+                <TextView android:id="@+id/notif_hour_time_3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="23:00" android:textColor="#FF3C4043" android:textSize="12sp" android:textStyle="bold" />
+                <ImageView android:id="@+id/notif_hour_icon_3" android:layout_width="32dp" android:layout_height="32dp" android:layout_marginTop="4dp" android:contentDescription="@null" android:src="@drawable/weather_cloudy" />
+                <TextView android:id="@+id/notif_hour_temp_3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="--" android:textColor="#FF202124" android:textSize="14sp" android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/notif_hour_col_4"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center_horizontal"
+                android:orientation="vertical">
+                <TextView android:id="@+id/notif_hour_time_4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0:00" android:textColor="#FF3C4043" android:textSize="12sp" android:textStyle="bold" />
+                <ImageView android:id="@+id/notif_hour_icon_4" android:layout_width="32dp" android:layout_height="32dp" android:layout_marginTop="4dp" android:contentDescription="@null" android:src="@drawable/weather_cloudy" />
+                <TextView android:id="@+id/notif_hour_temp_4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="--" android:textColor="#FF202124" android:textSize="14sp" android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/notif_hour_col_5"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center_horizontal"
+                android:orientation="vertical">
+                <TextView android:id="@+id/notif_hour_time_5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="1:00" android:textColor="#FF3C4043" android:textSize="12sp" android:textStyle="bold" />
+                <ImageView android:id="@+id/notif_hour_icon_5" android:layout_width="32dp" android:layout_height="32dp" android:layout_marginTop="4dp" android:contentDescription="@null" android:src="@drawable/weather_cloudy" />
+                <TextView android:id="@+id/notif_hour_temp_5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="--" android:textColor="#FF202124" android:textSize="14sp" android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

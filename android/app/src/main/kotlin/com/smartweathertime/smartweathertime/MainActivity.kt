@@ -1,5 +1,6 @@
 package com.smartweathertime.smartweathertime
 
+import android.content.Intent
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -23,6 +24,12 @@ class MainActivity : FlutterActivity() {
         grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        NativeBridge.onPermissionResult(requestCode, grantResults)
+        NativeBridge.onPermissionResult(this, requestCode, grantResults)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        NativeBridge.onActivityResult(this, requestCode, resultCode, data)
     }
 }

@@ -9,6 +9,7 @@ import '../models/alarm.dart';
 import '../models/app_settings.dart';
 import '../models/calendar_event.dart';
 import '../models/city.dart';
+import '../models/countdown.dart';
 import '../models/weather.dart';
 import '../models/world_clock_city.dart';
 import '../services/geo_service.dart';
@@ -25,11 +26,11 @@ class AppState extends ChangeNotifier {
     GeoService? geoService,
     UpdateService? updateService,
     this.enableAutoRefresh = true,
-  // ignore: prefer_initializing_formals
-  })  : _storage = storage,
-        _weatherService = weatherService ?? WeatherService(),
-        _geoService = geoService ?? GeoService(),
-        _updateService = updateService ?? UpdateService();
+    // ignore: prefer_initializing_formals
+  }) : _storage = storage,
+       _weatherService = weatherService ?? WeatherService(),
+       _geoService = geoService ?? GeoService(),
+       _updateService = updateService ?? UpdateService();
 
   final Storage _storage;
   final WeatherService _weatherService;
@@ -52,6 +53,7 @@ class AppState extends ChangeNotifier {
   List<CalendarEvent> events = [];
   List<Alarm> alarms = [];
   List<WorldClockCity> worldClocks = [];
+  List<CountdownEvent> countdowns = [];
 
   Timer? _autoRefreshTimer;
   Timer? _updateStartTimer;
@@ -78,7 +80,10 @@ class AppState extends ChangeNotifier {
   /// 顶部更新小提示是否显示（用户关闭后本次启动不再打扰；设置页仍可手动检查）。
   bool get showUpdateBanner {
     if (availableUpdate == null || _updateBannerDismissed) return false;
-    return updateAvailable || updateDownloading || updateDownloaded || updateFailed;
+    return updateAvailable ||
+        updateDownloading ||
+        updateDownloaded ||
+        updateFailed;
   }
 
   void dismissUpdateBanner() {
@@ -101,7 +106,10 @@ class AppState extends ChangeNotifier {
 
     final rawCities = _storage.readJson(Storage.kCities);
     if (rawCities is List) {
-      cities = rawCities.whereType<Map>().map((e) => City.fromJson(Map<String, dynamic>.from(e))).toList();
+      cities = rawCities
+          .whereType<Map>()
+          .map((e) => City.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
     }
     final savedIndex = _storage.readJson(Storage.kSelectedCity);
     if (savedIndex is int && savedIndex >= 0 && savedIndex < cities.length) {
@@ -113,7 +121,9 @@ class AppState extends ChangeNotifier {
       rawCache.forEach((key, value) {
         if (value is Map && value['weather'] is Map) {
           try {
-            _weather[key.toString()] = WeatherData.fromJson(Map<String, dynamic>.from(value['weather'] as Map));
+            _weather[key.toString()] = WeatherData.fromJson(
+              Map<String, dynamic>.from(value['weather'] as Map),
+            );
           } catch (_) {
             // 忽略损坏的缓存条目
           }
@@ -123,16 +133,24 @@ class AppState extends ChangeNotifier {
 
     final rawEvents = _storage.readJson(Storage.kEvents);
     if (rawEvents is List) {
-      events = rawEvents
-          .whereType<Map>()
-          .map((e) => CalendarEvent.fromJson(Map<String, dynamic>.from(e)))
-          .toList()
-        ..sort(_compareEvents);
+      events =
+          rawEvents
+              .whereType<Map>()
+              .map((e) => CalendarEvent.fromJson(Map<String, dynamic>.from(e)))
+              .toList()
+            ..sort(_compareEvents);
     }
     final rawAlarms = _storage.readJson(Storage.kAlarms);
     if (rawAlarms is List) {
-      alarms = rawAlarms.whereType<Map>().map((e) => Alarm.fromJson(Map<String, dynamic>.from(e))).toList()
-        ..sort((a, b) => (a.hour * 60 + a.minute).compareTo(b.hour * 60 + b.minute));
+      alarms =
+          rawAlarms
+              .whereType<Map>()
+              .map((e) => Alarm.fromJson(Map<String, dynamic>.from(e)))
+              .toList()
+            ..sort(
+              (a, b) =>
+                  (a.hour * 60 + a.minute).compareTo(b.hour * 60 + b.minute),
+            );
     }
     final rawClocks = _storage.readJson(Storage.kWorldClocks);
     if (rawClocks is List) {
@@ -142,7 +160,23 @@ class AppState extends ChangeNotifier {
           .toList();
     } else if (rawClocks == null) {
       // 首次启动：预置三座城市，世界时钟页开箱即用。
-      worldClocks = kWorldCities.where((c) => ['london', 'nyc', 'tokyo'].contains(c.id)).toList();
+      worldClocks = kWorldCities
+          .where((c) => ['london', 'nyc', 'tokyo'].contains(c.id))
+          .toList();
+    }
+    final rawCountdowns = _storage.readJson(Storage.kCountdowns);
+    if (rawCountdowns is List) {
+      countdowns = rawCountdowns
+          .whereType<Map>()
+          .map((e) => CountdownEvent.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+    } else if (rawCountdowns == null) {
+      // 首次启动：预置圣诞树与跨年摩天轮两个节日倒计时。
+      countdowns = defaultCountdowns();
+      await _storage.writeJson(
+        Storage.kCountdowns,
+        countdowns.map((e) => e.toJson()).toList(),
+      );
     }
 
     if (cities.isEmpty) {
@@ -204,7 +238,8 @@ class AppState extends ChangeNotifier {
       // 若之前已经下载 / 正在下载同一版本，直接恢复对应状态；否则只提示不下载。
       if (NativeBridge.supported) {
         final st = await NativeBridge.getUpdateDownloadStatus();
-        if (st.versionName == info.versionName && (st.downloaded || st.downloading)) {
+        if (st.versionName == info.versionName &&
+            (st.downloaded || st.downloading)) {
           updateState = st.downloaded ? 'downloaded' : 'downloading';
           updateProgress = st.progress.clamp(0, 100);
           updatePath = st.path;
@@ -264,13 +299,16 @@ class AppState extends ChangeNotifier {
     if (st.downloading) {
       updateState = 'downloading';
       updateProgress = st.progress.clamp(0, 100);
-      updateMessage = '新版本 v${availableUpdate?.versionName ?? st.versionName ?? ''} 正在后台下载 $updateProgress%';
+      updateMessage =
+          '新版本 v${availableUpdate?.versionName ?? st.versionName ?? ''} 正在后台下载 $updateProgress%';
       notifyListeners();
     } else if (st.downloaded) {
       updateState = 'downloaded';
       updateProgress = 100;
       updatePath = st.path;
-      if (availableUpdate == null && st.versionName != null && st.versionName!.isNotEmpty) {
+      if (availableUpdate == null &&
+          st.versionName != null &&
+          st.versionName!.isNotEmpty) {
         availableUpdate = AppUpdateInfo(
           versionName: st.versionName!,
           versionCode: 0,
@@ -278,7 +316,8 @@ class AppState extends ChangeNotifier {
           notes: '',
         );
       }
-      updateMessage = '新版本 v${availableUpdate?.versionName ?? st.versionName ?? ''} 已下载完成，可立即安装';
+      updateMessage =
+          '新版本 v${availableUpdate?.versionName ?? st.versionName ?? ''} 已下载完成，可立即安装';
       _updatePollTimer?.cancel();
       _updatePollTimer = null;
       notifyListeners();
@@ -330,10 +369,14 @@ class AppState extends ChangeNotifier {
   // 城市与天气
   // ---------------------------------------------------------------------------
 
-  City? get selectedCity => (selectedCityIndex >= 0 && selectedCityIndex < cities.length) ? cities[selectedCityIndex] : null;
+  City? get selectedCity =>
+      (selectedCityIndex >= 0 && selectedCityIndex < cities.length)
+      ? cities[selectedCityIndex]
+      : null;
 
   WeatherData? weatherFor(City city) => _weather[city.key];
-  WeatherData? get selectedWeather => selectedCity == null ? null : weatherFor(selectedCity!);
+  WeatherData? get selectedWeather =>
+      selectedCity == null ? null : weatherFor(selectedCity!);
   bool isLoading(City city) => _loading.contains(city.key);
   String? errorFor(City city) => _errors[city.key];
 
@@ -347,12 +390,17 @@ class AppState extends ChangeNotifier {
     return DateTime.now().difference(data.fetchedAt) > staleAfter;
   }
 
-  Future<void> refreshCity(City city, {bool force = false, bool silent = false}) async {
+  Future<void> refreshCity(
+    City city, {
+    bool force = false,
+    bool silent = false,
+  }) async {
     final key = city.key;
     if (_loading.contains(key)) return;
     if (!force && !needsRefresh(city)) return;
     // 静默刷新时若本会话已经成功拉取过且数据新鲜，则跳过。
-    if (silent && _refreshedThisSession.contains(key) && !needsRefresh(city)) return;
+    if (silent && _refreshedThisSession.contains(key) && !needsRefresh(city))
+      return;
 
     _loading.add(key);
     _errors.remove(key);
@@ -381,7 +429,10 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<void> refreshSelected({bool force = false, bool silent = false}) async {
+  Future<void> refreshSelected({
+    bool force = false,
+    bool silent = false,
+  }) async {
     final city = selectedCity;
     if (city != null) await refreshCity(city, force: force, silent: silent);
   }
@@ -505,7 +556,10 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _saveCities() async {
-    await _storage.writeJson(Storage.kCities, cities.map((e) => e.toJson()).toList());
+    await _storage.writeJson(
+      Storage.kCities,
+      cities.map((e) => e.toJson()).toList(),
+    );
   }
 
   Future<void> _saveWeatherCache() async {
@@ -562,7 +616,8 @@ class AppState extends ChangeNotifier {
 
   List<CalendarEvent> eventsOn(DateTime day) {
     final key = dateKey(day);
-    final list = events.where((e) => e.date == key).toList()..sort(_compareEvents);
+    final list = events.where((e) => e.date == key).toList()
+      ..sort(_compareEvents);
     return list;
   }
 
@@ -573,8 +628,7 @@ class AppState extends ChangeNotifier {
     final list = events.where((e) {
       final d = parseDateKey(e.date);
       return !d.isBefore(start) && d.isBefore(end);
-    }).toList()
-      ..sort(_compareEvents);
+    }).toList()..sort(_compareEvents);
     return list;
   }
 
@@ -601,7 +655,10 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _saveEvents() async {
-    await _storage.writeJson(Storage.kEvents, events.map((e) => e.toJson()).toList());
+    await _storage.writeJson(
+      Storage.kEvents,
+      events.map((e) => e.toJson()).toList(),
+    );
     // 日程提醒与变更同步：新增 / 修改 / 删除后立即重新登记原生全屏提醒。
     unawaited(_pushEventReminders());
   }
@@ -643,7 +700,9 @@ class AppState extends ChangeNotifier {
     } else {
       alarms.add(alarm);
     }
-    alarms.sort((a, b) => (a.hour * 60 + a.minute).compareTo(b.hour * 60 + b.minute));
+    alarms.sort(
+      (a, b) => (a.hour * 60 + a.minute).compareTo(b.hour * 60 + b.minute),
+    );
     notifyListeners();
     await _saveAlarms();
   }
@@ -655,15 +714,53 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _saveAlarms() async {
-    await _storage.writeJson(Storage.kAlarms, alarms.map((e) => e.toJson()).toList());
+    await _storage.writeJson(
+      Storage.kAlarms,
+      alarms.map((e) => e.toJson()).toList(),
+    );
     unawaited(_pushNativeAlarms());
+  }
+
+  // ---------------------------------------------------------------------------
+  // 纪念日倒计时
+  // ---------------------------------------------------------------------------
+
+  Future<void> saveCountdown(CountdownEvent event) async {
+    final i = countdowns.indexWhere((e) => e.id == event.id);
+    if (i >= 0) {
+      countdowns[i] = event;
+    } else {
+      countdowns.add(event);
+    }
+    notifyListeners();
+    await _storage.writeJson(
+      Storage.kCountdowns,
+      countdowns.map((e) => e.toJson()).toList(),
+    );
+  }
+
+  Future<void> deleteCountdown(String id) async {
+    countdowns.removeWhere((e) => e.id == id);
+    notifyListeners();
+    await _storage.writeJson(
+      Storage.kCountdowns,
+      countdowns.map((e) => e.toJson()).toList(),
+    );
+  }
+
+  /// 按距离今天由近到远排序的倒计时副本（不修改原始存储顺序）。
+  List<CountdownEvent> sortedCountdowns([DateTime? today]) {
+    final t = today ?? DateTime.now();
+    return List<CountdownEvent>.from(countdowns)
+      ..sort((a, b) => compareCountdowns(a, b, t));
   }
 
   // ---------------------------------------------------------------------------
   // 世界时钟
   // ---------------------------------------------------------------------------
 
-  bool hasWorldClock(WorldClockCity city) => worldClocks.any((c) => c.id == city.id);
+  bool hasWorldClock(WorldClockCity city) =>
+      worldClocks.any((c) => c.id == city.id);
 
   Future<void> addWorldClock(WorldClockCity city) async {
     if (hasWorldClock(city)) return;
@@ -679,7 +776,10 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _saveWorldClocks() async {
-    await _storage.writeJson(Storage.kWorldClocks, worldClocks.map((e) => e.toJson()).toList());
+    await _storage.writeJson(
+      Storage.kWorldClocks,
+      worldClocks.map((e) => e.toJson()).toList(),
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -718,13 +818,19 @@ class AppState extends ChangeNotifier {
           );
           changed = true;
         } else if (kind == 'stop') {
-          alarms[i] = a.copyWith(enabled: a.isOnce ? false : a.enabled, clearSnooze: true);
+          alarms[i] = a.copyWith(
+            enabled: a.isOnce ? false : a.enabled,
+            clearSnooze: true,
+          );
           changed = true;
         }
       }
       if (changed) {
         notifyListeners();
-        await _storage.writeJson(Storage.kAlarms, alarms.map((e) => e.toJson()).toList());
+        await _storage.writeJson(
+          Storage.kAlarms,
+          alarms.map((e) => e.toJson()).toList(),
+        );
       }
     }
     await pushNativeState();
@@ -734,16 +840,18 @@ class AppState extends ChangeNotifier {
     if (!NativeBridge.supported) return;
     try {
       final payload = alarms
-          .map((a) => {
-                'id': a.id,
-                'hour': a.hour,
-                'minute': a.minute,
-                'label': a.label,
-                'enabled': a.enabled,
-                'repeatDays': a.repeatDays.toList()..sort(),
-                'snoozeUntil': a.snoozeUntil?.millisecondsSinceEpoch,
-                'isOnce': a.isOnce,
-              })
+          .map(
+            (a) => {
+              'id': a.id,
+              'hour': a.hour,
+              'minute': a.minute,
+              'label': a.label,
+              'enabled': a.enabled,
+              'repeatDays': a.repeatDays.toList()..sort(),
+              'snoozeUntil': a.snoozeUntil?.millisecondsSinceEpoch,
+              'isOnce': a.isOnce,
+            },
+          )
           .toList();
       await NativeBridge.syncAlarms(jsonEncode(payload));
     } catch (_) {
@@ -772,7 +880,13 @@ class AppState extends ChangeNotifier {
     final now = w.cityNow();
     final todayDate = DateTime(now.year, now.month, now.day);
     var days = w.daily
-        .where((d) => !DateTime(d.date.year, d.date.month, d.date.day).isBefore(todayDate))
+        .where(
+          (d) => !DateTime(
+            d.date.year,
+            d.date.month,
+            d.date.day,
+          ).isBefore(todayDate),
+        )
         .take(5)
         .toList();
     if (days.isEmpty) days = w.daily.take(5).toList();
@@ -789,6 +903,14 @@ class AppState extends ChangeNotifier {
         'isDay': false,
       });
     }
+    final hourlyPayload = w.upcomingHours(5).map((h) {
+      return <String, dynamic>{
+        'label': '${h.time.hour.toString().padLeft(2, '0')}:00',
+        'temp': h.temp,
+        'weatherCode': h.weatherCode,
+        'isDay': h.isDay,
+      };
+    }).toList();
     final lunarInfo = LunarCalendar.infoFor(now);
     final lunarMonth = lunarInfo.lunarMonth
         .replaceAll('正月', '一月')
@@ -806,7 +928,9 @@ class AppState extends ChangeNotifier {
       'hi': today?.tempMax,
       'lo': today?.tempMin,
       'aqi': aqi,
-      'summary': w.minutely.isEmpty ? '' : WeatherUtils.nowcastSummary(minutely),
+      'summary': w.minutely.isEmpty
+          ? ''
+          : WeatherUtils.nowcastSummary(minutely),
       'tempUnit': settings.tempUnit.name,
       'windUnit': settings.windUnit.name,
       'api': settings.weatherApi.id,
@@ -815,6 +939,7 @@ class AppState extends ChangeNotifier {
       'timeZone': c.timezone,
       'lunarText': '$lunarMonth${lunarInfo.lunarDay}',
       'daily': dailyPayload,
+      'hourly': hourlyPayload,
     };
     await NativeBridge.setWeather(jsonEncode(payload));
   }

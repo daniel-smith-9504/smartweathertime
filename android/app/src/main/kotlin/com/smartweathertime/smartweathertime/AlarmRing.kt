@@ -28,6 +28,7 @@ object AlarmRing {
         title: String,
         detail: String = "",
         isOnce: Boolean = false,
+        soundPath: String = "",
     ) {
         WeatherUi.ensureChannels(c)
         val intent = Intent(c, AlarmRingActivity::class.java)
@@ -38,6 +39,7 @@ object AlarmRing {
             .putExtra("label", title)
             .putExtra("detail", detail)
             .putExtra("is_once", isOnce)
+            .putExtra("sound_path", soundPath)
         val pi = PendingIntent.getActivity(
             c,
             9100,

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.media.Ringtone
 import android.media.RingtoneManager
 import android.os.Build
@@ -22,6 +23,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import org.json.JSONObject
+import java.io.File
 
 /**
  * 全屏到点提醒界面（闹钟 / 计时器 / 日程提醒）：可在锁屏上直接显示并点亮屏幕，循环播放系统闹钟铃声并震动。
@@ -29,6 +31,8 @@ import org.json.JSONObject
  */
 class AlarmRingActivity : Activity() {
     private var ringtone: Ringtone? = null
+    private var player: MediaPlayer? = null
+    private var soundPath: String = ""
     private var vibrator: Vibrator? = null
     private var alarmId: String = ""
     private var kind: String = AlarmRing.KIND_ALARM
@@ -56,6 +60,7 @@ class AlarmRingActivity : Activity() {
         timeText = intent.getStringExtra("time") ?: "--:--"
         titleText = intent.getStringExtra("label") ?: ""
         detailText = intent.getStringExtra("detail") ?: ""
+        soundPath = intent.getStringExtra("sound_path") ?: ""
         buildUi()
         startRinging()
         AlarmRing.clearNotification(applicationContext)
@@ -138,19 +143,48 @@ class AlarmRingActivity : Activity() {
     }
 
     private fun startRinging() {
-        try {
-            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-            val r = RingtoneManager.getRingtone(applicationContext, uri)
-            r.audioAttributes = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ALARM)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build()
-            if (Build.VERSION.SDK_INT >= 28) r.isLooping = true
-            r.play()
-            ringtone = r
-        } catch (_: Exception) {
+        var customStarted = false
+        if (soundPath.isNotEmpty()) {
+            try {
+                val f = File(soundPath)
+                if (f.exists() && f.canRead()) {
+                    val p = MediaPlayer()
+                    p.setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build(),
+                    )
+                    p.setDataSource(f.absolutePath)
+                    p.isLooping = true
+                    p.prepare()
+                    p.start()
+                    player = p
+                    customStarted = true
+                }
+            } catch (_: Exception) {
+                try {
+                    player?.release()
+                } catch (_: Exception) {
+                }
+                player = null
+            }
+        }
+        if (!customStarted) {
+            try {
+                val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                val r = RingtoneManager.getRingtone(applicationContext, uri)
+                r.audioAttributes = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+                if (Build.VERSION.SDK_INT >= 28) r.isLooping = true
+                r.play()
+                ringtone = r
+            } catch (_: Exception) {
+            }
         }
         try {
             val vib: Vibrator? = if (Build.VERSION.SDK_INT >= 31) {
@@ -174,6 +208,15 @@ class AlarmRingActivity : Activity() {
     }
 
     private fun stopRinging() {
+        try {
+            player?.stop()
+        } catch (_: Exception) {
+        }
+        try {
+            player?.release()
+        } catch (_: Exception) {
+        }
+        player = null
         try {
             ringtone?.stop()
         } catch (_: Exception) {

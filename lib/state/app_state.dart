@@ -168,7 +168,7 @@ class AppState extends ChangeNotifier {
     refreshSelected(silent: true);
     // 把已保存的闹钟、常驻服务开关与缓存天气同步给 Android 原生层（系统闹钟 / 常驻通知 / 小组件）。
     unawaited(pushNativeState());
-    // 自动检查更新：稍后在后台读取仓库 version.json，发现新版本就交给系统 DownloadManager 静默下载。
+    // 自动检查更新：稍后读取仓库 version.json，发现新版本仅在顶部提示，由用户决定是否下载。
     if (enableAutoRefresh) {
       _updateStartTimer = Timer(const Duration(seconds: 2), () {
         unawaited(checkForUpdate(silent: true));

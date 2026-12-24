@@ -9,8 +9,6 @@ import '../models/alarm.dart';
 import '../models/app_settings.dart';
 import '../models/calendar_event.dart';
 import '../models/city.dart';
-import '../models/christmas_tree.dart';
-import '../models/countdown.dart';
 import '../models/weather.dart';
 import '../models/world_clock_city.dart';
 import '../services/geo_service.dart';
@@ -54,8 +52,6 @@ class AppState extends ChangeNotifier {
   List<CalendarEvent> events = [];
   List<Alarm> alarms = [];
   List<WorldClockCity> worldClocks = [];
-  List<CountdownEvent> countdowns = [];
-  ChristmasTreeConfig? christmasTree;
 
   Timer? _autoRefreshTimer;
   Timer? _updateStartTimer;
@@ -166,27 +162,6 @@ class AppState extends ChangeNotifier {
           .where((c) => ['london', 'nyc', 'tokyo'].contains(c.id))
           .toList();
     }
-    final rawTree = _storage.readJson(Storage.kChristmasTree);
-    if (rawTree is Map) {
-      christmasTree = ChristmasTreeConfig.fromJson(
-        Map<String, dynamic>.from(rawTree),
-      );
-    }
-    final rawCountdowns = _storage.readJson(Storage.kCountdowns);
-    if (rawCountdowns is List) {
-      countdowns = rawCountdowns
-          .whereType<Map>()
-          .map((e) => CountdownEvent.fromJson(Map<String, dynamic>.from(e)))
-          .toList();
-    } else if (rawCountdowns == null) {
-      // 首次启动：预置圣诞树与跨年摩天轮两个节日倒计时。
-      countdowns = defaultCountdowns();
-      await _storage.writeJson(
-        Storage.kCountdowns,
-        countdowns.map((e) => e.toJson()).toList(),
-      );
-    }
-
     if (cities.isEmpty) {
       City? located;
       try {
@@ -727,68 +702,6 @@ class AppState extends ChangeNotifier {
       alarms.map((e) => e.toJson()).toList(),
     );
     unawaited(_pushNativeAlarms());
-  }
-
-  // ---------------------------------------------------------------------------
-  // 我的圣诞树
-  // ---------------------------------------------------------------------------
-
-  Future<void> saveChristmasTree(ChristmasTreeConfig tree) async {
-    christmasTree = tree;
-    notifyListeners();
-    await _storage.writeJson(Storage.kChristmasTree, tree.toJson());
-  }
-
-  Future<void> addChristmasWish(String text) async {
-    final tree = christmasTree;
-    final t = text.trim();
-    if (tree == null || t.isEmpty) return;
-    final wish = ChristmasTreeWish(
-      id: 'wish-${DateTime.now().microsecondsSinceEpoch}',
-      text: t,
-      createdAt: DateTime.now(),
-    );
-    await saveChristmasTree(tree.addWish(wish));
-  }
-
-  Future<void> deleteChristmasTree() async {
-    christmasTree = null;
-    notifyListeners();
-    await _storage.writeJson(Storage.kChristmasTree, null);
-  }
-
-  // ---------------------------------------------------------------------------
-  // 纪念日倒计时
-  // ---------------------------------------------------------------------------
-
-  Future<void> saveCountdown(CountdownEvent event) async {
-    final i = countdowns.indexWhere((e) => e.id == event.id);
-    if (i >= 0) {
-      countdowns[i] = event;
-    } else {
-      countdowns.add(event);
-    }
-    notifyListeners();
-    await _storage.writeJson(
-      Storage.kCountdowns,
-      countdowns.map((e) => e.toJson()).toList(),
-    );
-  }
-
-  Future<void> deleteCountdown(String id) async {
-    countdowns.removeWhere((e) => e.id == id);
-    notifyListeners();
-    await _storage.writeJson(
-      Storage.kCountdowns,
-      countdowns.map((e) => e.toJson()).toList(),
-    );
-  }
-
-  /// 按距离今天由近到远排序的倒计时副本（不修改原始存储顺序）。
-  List<CountdownEvent> sortedCountdowns([DateTime? today]) {
-    final t = today ?? DateTime.now();
-    return List<CountdownEvent>.from(countdowns)
-      ..sort((a, b) => compareCountdowns(a, b, t));
   }
 
   // ---------------------------------------------------------------------------

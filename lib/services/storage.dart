@@ -19,8 +19,6 @@ class Storage {
   static const String kEvents = 'swt.events';
   static const String kAlarms = 'swt.alarms';
   static const String kWorldClocks = 'swt.worldClocks';
-  static const String kCountdowns = 'swt.countdowns';
-  static const String kChristmasTree = 'swt.christmasTree';
   static const String kInitialized = 'swt.initialized';
 
   dynamic readJson(String key) {

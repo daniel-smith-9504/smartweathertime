@@ -7,7 +7,6 @@ import '../../models/calendar_event.dart';
 import '../../state/app_scope.dart';
 import '../../state/app_state.dart';
 import '../../widgets/common.dart';
-import 'countdown_page.dart';
 import 'event_editor_sheet.dart';
 
 /// 日历页：月视图 + 农历 / 节气 / 节日 / 宜忌 + 日程管理。
@@ -196,16 +195,12 @@ class _CalendarPageState extends State<CalendarPage> {
             ),
           ),
 
-          // ---------------- 今日诗句 / 宜做 + 纪念日入口 ----------------
+          // ---------------- 今日诗句 / 宜做 ----------------
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
               child: Column(
-                children: [
-                  _TodayCultureCard(today: today, info: todayInfo),
-                  const SizedBox(height: 12),
-                  const CountdownEntryCard(),
-                ],
+                children: [_TodayCultureCard(today: today, info: todayInfo)],
               ),
             ),
           ),

@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smartweathertime/app.dart';
 import 'package:smartweathertime/models/app_settings.dart';
-import 'package:smartweathertime/models/christmas_tree.dart';
 import 'package:smartweathertime/models/weather.dart';
 import 'package:smartweathertime/services/storage.dart';
 import 'package:smartweathertime/state/app_state.dart';
@@ -426,48 +425,16 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('日历：展示今日诗句与今日宜，并提供纪念日入口', (tester) async {
+  testWidgets('日历：展示今日诗句与今日宜，不再有纪念日/圣诞树入口', (tester) async {
     await pumpApp(tester);
     await tapTab(tester, '日历');
 
     expect(find.textContaining('今日 · '), findsOneWidget);
     expect(find.text('今日宜'), findsOneWidget);
-    expect(find.text('纪念日倒计时'), findsOneWidget);
+    expect(find.text('纪念日倒计时'), findsNothing);
+    expect(find.textContaining('圣诞树'), findsNothing);
     expect(find.textContaining('今日'), findsWidgets);
     expect(tester.takeException(), isNull);
-    await unmount(tester);
-  });
-
-  testWidgets('倒计时：进入纪念日页，含圣诞树/跨年摩天轮与预置项，可添加生日', (tester) async {
-    final state = await pumpApp(tester);
-    await tapTab(tester, '日历');
-
-    await tester.tap(find.text('纪念日倒计时'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 600));
-
-    expect(find.text('我的纪念日'), findsOneWidget);
-    expect(find.text('圣诞节'), findsOneWidget);
-    expect(find.text('跨年'), findsOneWidget);
-    expect(find.textContaining('圣诞树'), findsWidgets);
-    expect(find.textContaining('跨年摩天轮'), findsWidgets);
-    expect(tester.takeException(), isNull);
-
-    await tester.tap(find.byTooltip('添加纪念日'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('快捷选择'), findsOneWidget);
-
-    await tester.tap(find.text('🎂 生日'));
-    await tester.pump();
-    final add = find.text('添加');
-    await tester.ensureVisible(add);
-    await tester.pump();
-    await tester.tap(add);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(state.countdowns.any((e) => e.title == '生日'), isTrue);
-
     await unmount(tester);
   });
 
@@ -526,99 +493,6 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('我的录音'), findsWidgets);
-    expect(tester.takeException(), isNull);
-
-    await unmount(tester);
-  });
-
-  testWidgets('圣诞树：从倒计时进入，起名选树身与树顶种树并写祝福', (tester) async {
-    final state = await pumpApp(tester);
-    await tapTab(tester, '日历');
-    await tester.tap(find.text('纪念日倒计时'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 600));
-
-    final entry = find.text('我的圣诞树');
-    await tester.ensureVisible(entry);
-    await tester.pump();
-    await tester.tap(entry);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-
-    expect(find.text('种下一棵属于你的树'), findsOneWidget);
-    await tester.tap(find.text('种下我的圣诞树'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-
-    expect(find.text('装扮我的圣诞树'), findsOneWidget);
-    expect(find.text('树身'), findsOneWidget);
-    expect(find.text('树顶'), findsOneWidget);
-
-    // 树名为空时提示
-    final save = find.text('种下这棵树');
-    await tester.ensureVisible(save);
-    await tester.pump();
-    await tester.tap(save);
-    await tester.pump();
-    expect(find.text('先给圣诞树起个名字'), findsOneWidget);
-
-    await tester.enterText(find.byType(TextField), '初雪小屋');
-    await tester.pump();
-
-    final forest = find.text('森林来信');
-    await tester.ensureVisible(forest);
-    await tester.pump();
-    await tester.tap(forest);
-    await tester.pump();
-
-    final ribbon = find.text('红丝带');
-    await tester.ensureVisible(ribbon);
-    await tester.pump();
-    await tester.tap(ribbon);
-    await tester.pump();
-
-    await tester.ensureVisible(save);
-    await tester.pump();
-    await tester.tap(save);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 600));
-
-    expect(state.christmasTree, isNotNull);
-    expect(state.christmasTree!.name, '初雪小屋');
-    expect(state.christmasTree!.style.label, '森林来信');
-    expect(state.christmasTree!.top.label, '红丝带');
-    expect(find.text('初雪小屋'), findsWidgets);
-    expect(find.textContaining('No. '), findsWidgets);
-
-    final wishBtn = find.text('写一条祝福');
-    await tester.ensureVisible(wishBtn);
-    await tester.pump();
-    await tester.tap(wishBtn);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.enterText(find.byType(TextField).last, '平安喜乐，万事顺意');
-    await tester.pump();
-    await tester.tap(find.text('挂上圣诞树'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(state.christmasTree!.wishCount, 1);
-    expect(state.christmasTree!.wishes.single.text, '平安喜乐，万事顺意');
-
-    // 等提示条依次消失后，底部 Tab 切到“我的”查看祝福
-    for (
-      var i = 0;
-      i < 40 && find.byType(SnackBar).evaluate().isNotEmpty;
-      i++
-    ) {
-      await tester.pump(const Duration(milliseconds: 500));
-    }
-    expect(find.byType(SnackBar), findsNothing);
-    await tester.tap(find.text('我的'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('平安喜乐，万事顺意'), findsOneWidget);
-    expect(find.text('复制分享文案'), findsOneWidget);
-    expect(find.text('发现'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await unmount(tester);

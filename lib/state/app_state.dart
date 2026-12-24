@@ -9,6 +9,7 @@ import '../models/alarm.dart';
 import '../models/app_settings.dart';
 import '../models/calendar_event.dart';
 import '../models/city.dart';
+import '../models/christmas_tree.dart';
 import '../models/countdown.dart';
 import '../models/weather.dart';
 import '../models/world_clock_city.dart';
@@ -54,6 +55,7 @@ class AppState extends ChangeNotifier {
   List<Alarm> alarms = [];
   List<WorldClockCity> worldClocks = [];
   List<CountdownEvent> countdowns = [];
+  ChristmasTreeConfig? christmasTree;
 
   Timer? _autoRefreshTimer;
   Timer? _updateStartTimer;
@@ -163,6 +165,12 @@ class AppState extends ChangeNotifier {
       worldClocks = kWorldCities
           .where((c) => ['london', 'nyc', 'tokyo'].contains(c.id))
           .toList();
+    }
+    final rawTree = _storage.readJson(Storage.kChristmasTree);
+    if (rawTree is Map) {
+      christmasTree = ChristmasTreeConfig.fromJson(
+        Map<String, dynamic>.from(rawTree),
+      );
     }
     final rawCountdowns = _storage.readJson(Storage.kCountdowns);
     if (rawCountdowns is List) {
@@ -719,6 +727,34 @@ class AppState extends ChangeNotifier {
       alarms.map((e) => e.toJson()).toList(),
     );
     unawaited(_pushNativeAlarms());
+  }
+
+  // ---------------------------------------------------------------------------
+  // 我的圣诞树
+  // ---------------------------------------------------------------------------
+
+  Future<void> saveChristmasTree(ChristmasTreeConfig tree) async {
+    christmasTree = tree;
+    notifyListeners();
+    await _storage.writeJson(Storage.kChristmasTree, tree.toJson());
+  }
+
+  Future<void> addChristmasWish(String text) async {
+    final tree = christmasTree;
+    final t = text.trim();
+    if (tree == null || t.isEmpty) return;
+    final wish = ChristmasTreeWish(
+      id: 'wish-${DateTime.now().microsecondsSinceEpoch}',
+      text: t,
+      createdAt: DateTime.now(),
+    );
+    await saveChristmasTree(tree.addWish(wish));
+  }
+
+  Future<void> deleteChristmasTree() async {
+    christmasTree = null;
+    notifyListeners();
+    await _storage.writeJson(Storage.kChristmasTree, null);
   }
 
   // ---------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 {
-  "versionName": "1.12.0",
-  "versionCode": 17,
-  "apkUrl": "https://github.com/daniel-smith-9504/smartweathertime/releases/download/v1.12.0/qingshi-v1.12.0.apk",
-  "notes": "默认天气源改为 Open-Meteo；日历新增今日诗句与今日宜（二十四节气 / 传统节日自动匹配）；闹钟支持选择本地音频或应用内录音作为自定义铃声；新增纪念日 / 生日倒计时，预置圣诞节圣诞树与跨年摩天轮节日动画；天气常驻通知按 Breezy 风格重做（大温度、天气、空气质量、农历与未来 5 小时预报）。"
+  "versionName": "1.13.0",
+  "versionCode": 18,
+  "apkUrl": "https://github.com/daniel-smith-9504/smartweathertime/releases/download/v1.13.0/qingshi-v1.13.0.apk",
+  "notes": "新增可交互「我的圣诞树」：首页种树 / 发现同款 / 我的祝福三 Tab，可给树起名、选 8 款树身与 6 款树顶、换装、写祝福并本地保存；平安夜雪夜场景与漂浮装饰动画；纪念日倒计时页新增「我的圣诞树」入口。"
 }

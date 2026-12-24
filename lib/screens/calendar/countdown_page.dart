@@ -1,9 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../models/christmas_tree.dart';
 import '../../models/countdown.dart';
 import '../../state/app_scope.dart';
 import '../../state/app_state.dart';
 import '../../widgets/common.dart';
+import 'christmas_tree_art.dart';
+import 'christmas_tree_page.dart';
 import 'festive_art.dart';
 
 const _emojiChoices = [
@@ -207,44 +210,80 @@ class _CountdownPageState extends State<CountdownPage> {
               children: [
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: Stack(
-                    children: [
-                      ChristmasTreeArt(height: 252),
-                      Positioned(
-                        left: 18,
-                        bottom: 16,
-                        right: 18,
-                        child: Row(
-                          children: [
-                            const Text(
-                              '🎄 圣诞树',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
-                                shadows: [
-                                  Shadow(color: Colors.black54, blurRadius: 8),
-                                ],
-                              ),
-                            ),
-                            const Spacer(),
-                            Text(
-                              christmasDays == 0
-                                  ? '圣诞快乐！'
-                                  : '距离圣诞节 $christmasDays 天',
-                              style: const TextStyle(
-                                color: Color(0xFFEAF4FF),
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                shadows: [
-                                  Shadow(color: Colors.black54, blurRadius: 8),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const ChristmasTreePage(),
                       ),
-                    ],
+                    ),
+                    child: Stack(
+                      children: [
+                        ChristmasTreeArt(height: 252),
+                        Positioned(
+                          left: 18,
+                          bottom: 16,
+                          right: 18,
+                          child: Row(
+                            children: [
+                              const Text(
+                                '🎄 圣诞树',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  shadows: [
+                                    Shadow(
+                                      color: Colors.black54,
+                                      blurRadius: 8,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const Spacer(),
+                              Text(
+                                christmasDays == 0
+                                    ? '圣诞快乐！'
+                                    : '距离圣诞节 $christmasDays 天',
+                                style: const TextStyle(
+                                  color: Color(0xFFEAF4FF),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  shadows: [
+                                    Shadow(
+                                      color: Colors.black54,
+                                      blurRadius: 8,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xCC0A1E38),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: const Color(0x66FFFFFF),
+                                  ),
+                                ),
+                                child: const Text(
+                                  '去种树 ›',
+                                  style: TextStyle(
+                                    color: Color(0xFF9EEFD3),
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 Padding(
@@ -309,7 +348,116 @@ class _CountdownPageState extends State<CountdownPage> {
                 ),
             ],
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 14),
+          // 「我的圣诞树」入口：可种树、选树身与树顶、写祝福
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 4),
+            child: GestureDetector(
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const ChristmasTreePage()),
+              ),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(12, 10, 14, 10),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(22),
+                  gradient: const LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    colors: [Color(0xFF0B2340), Color(0xFF1B4A78)],
+                  ),
+                  border: Border.all(color: const Color(0x559EEFD3)),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x334A90E2),
+                      blurRadius: 16,
+                      offset: Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    if (app.christmasTree != null)
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(14),
+                        child: TreeStyleThumb(
+                          style: app.christmasTree!.style,
+                          top: app.christmasTree!.top,
+                          size: const Size(48, 54),
+                        ),
+                      )
+                    else
+                      Container(
+                        width: 48,
+                        height: 54,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: const Color(0x339EEFD3),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: const Text('🎄', style: TextStyle(fontSize: 28)),
+                      ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Text(
+                                '我的圣诞树',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 1.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0x339EEFD3),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: const Text(
+                                  'NEW',
+                                  style: TextStyle(
+                                    color: Color(0xFF9EEFD3),
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            app.christmasTree == null
+                                ? '种下一棵属于自己的树，选树身、树顶和祝福'
+                                : '「${app.christmasTree!.name}」· ${app.christmasTree!.style.label} · 去换装',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Color(0xFFD4E4F4),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      color: Color(0xFF9EEFD3),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 18),
             child: Row(

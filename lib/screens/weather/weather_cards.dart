@@ -1901,32 +1901,52 @@ class _HumidityMetricCardState extends State<_HumidityMetricCard> with SingleTic
                         ),
                       ],
                     ),
-                    const Spacer(),
-                    TweenAnimationBuilder<double>(
-                      tween: Tween(end: hum),
-                      duration: const Duration(milliseconds: 900),
-                      curve: Curves.easeOutCubic,
-                      builder: (context, v, _) => Text(
-                        '${v.round()}%',
-                        style: const TextStyle(fontSize: 42, height: 1.05, fontWeight: FontWeight.w800, color: Colors.white),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.bottomLeft,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.bottomLeft,
+                          child: TweenAnimationBuilder<double>(
+                            tween: Tween(end: hum),
+                            duration: const Duration(milliseconds: 900),
+                            curve: Curves.easeOutCubic,
+                            builder: (context, v, _) => Text(
+                              '${v.round()}%',
+                              style: const TextStyle(fontSize: 42, height: 1.05, fontWeight: FontWeight.w800, color: Colors.white),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 6),
                     Row(
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFDDD7F5).withValues(alpha: 0.92),
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: Text(
-                            dew == null ? '—' : Fmt.temp(dew, widget.settings.tempUnit),
-                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF3A3560)),
+                        Flexible(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFDDD7F5).withValues(alpha: 0.92),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                dew == null ? '—' : Fmt.temp(dew, widget.settings.tempUnit),
+                                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF3A3560)),
+                              ),
+                            ),
                           ),
                         ),
                         const SizedBox(width: 6),
-                        const Text('露点', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Colors.white)),
+                        const Flexible(
+                          child: Text(
+                            '露点',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Colors.white),
+                          ),
+                        ),
                       ],
                     ),
                   ],
@@ -2410,20 +2430,49 @@ class _MoonMetricCard extends StatelessWidget {
                 ),
               ),
             ),
-            Row(
-              children: [
-                Text(Fmt.clock(rise, true), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: _kMetricFg)),
-                Expanded(
-                  child: Text(
-                    astro.phaseName,
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: _kMetricSub),
-                  ),
-                ),
-                Text(Fmt.clock(set, true), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: _kMetricFg)),
-              ],
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final riseText = FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(Fmt.clock(rise, true), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: _kMetricFg)),
+                );
+                final setText = FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Text(Fmt.clock(set, true), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: _kMetricFg)),
+                );
+                final phase = Text(
+                  astro.phaseName,
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: _kMetricSub),
+                );
+                // 320dp 等超窄屏：月升月落与月相拆成两行，避免横向挤压溢出。
+                if (constraints.maxWidth < 128) {
+                  return Column(
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(child: riseText),
+                          const SizedBox(width: 6),
+                          Expanded(child: setText),
+                        ],
+                      ),
+                      const SizedBox(height: 1),
+                      SizedBox(height: 14, child: FittedBox(fit: BoxFit.scaleDown, child: phase)),
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    Flexible(child: riseText),
+                    Expanded(child: phase),
+                    Flexible(child: setText),
+                  ],
+                );
+              },
             ),
           ],
         ),

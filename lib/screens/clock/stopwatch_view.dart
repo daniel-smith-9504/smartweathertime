@@ -130,20 +130,25 @@ class _StopwatchViewState extends State<StopwatchView> {
           ),
         ),
         const SizedBox(height: 28),
-        // 操作按钮
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            _CircleAction(
-              label: '计次',
-              icon: Icons.flag_outlined,
-              onTap: _running ? _lap : null,
-            ),
-            const SizedBox(width: 26),
-            SizedBox(
-              width: 148,
-              height: 56,
-              child: FilledButton.icon(
+        // 操作按钮（窄屏自动收紧间距与主按钮宽度）
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final compact = constraints.maxWidth < 320;
+            final gap = compact ? 12.0 : 26.0;
+            final mainWidth = compact ? 128.0 : 148.0;
+            return Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                _CircleAction(
+                  label: '计次',
+                  icon: Icons.flag_outlined,
+                  onTap: _running ? _lap : null,
+                ),
+                SizedBox(width: gap),
+                SizedBox(
+                  width: mainWidth,
+                  height: 56,
+                  child: FilledButton.icon(
                 onPressed: _toggle,
                 icon: Icon(_running ? Icons.pause_rounded : Icons.play_arrow_rounded, size: 24),
                 label: Text(_running ? '暂停' : (hasElapsed ? '继续' : '开始'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
@@ -153,14 +158,16 @@ class _StopwatchViewState extends State<StopwatchView> {
                   shape: const StadiumBorder(),
                 ),
               ),
-            ),
-            const SizedBox(width: 26),
-            _CircleAction(
-              label: '重置',
-              icon: Icons.restart_alt_rounded,
-              onTap: hasElapsed || _running ? _reset : null,
-            ),
-          ],
+                ),
+                SizedBox(width: gap),
+                _CircleAction(
+                  label: '重置',
+                  icon: Icons.restart_alt_rounded,
+                  onTap: hasElapsed || _running ? _reset : null,
+                ),
+              ],
+            );
+          },
         ),
         const SizedBox(height: 28),
         // 计次列表

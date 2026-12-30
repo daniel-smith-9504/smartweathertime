@@ -953,28 +953,46 @@ class _DayNightBlock extends StatelessWidget {
       children: [
         Text(label, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: _kSub)),
         const SizedBox(height: 6),
-        Row(
-          mainAxisAlignment: alignEnd ? MainAxisAlignment.end : MainAxisAlignment.start,
-          children: [
-            if (alignEnd) ...[
-              Text(tempText, style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: _kText, height: 1)),
-              const SizedBox(width: 8),
-            ],
-            WeatherIllustration(kind: kind, isDay: isDay, size: 42, animate: true),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                condition,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: _kText),
-              ),
-            ),
-            if (!alignEnd) ...[
-              const SizedBox(width: 8),
-              Text(tempText, style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: _kText, height: 1)),
-            ],
-          ],
+        LayoutBuilder(
+          builder: (context, constraints) {
+            // 320dp 等超窄屏：缩小温度字号、图标与间距，保证整行不溢出。
+            final compact = constraints.maxWidth < 150;
+            final tempStyle = TextStyle(
+              fontSize: compact ? 24 : 30,
+              fontWeight: FontWeight.w700,
+              color: _kText,
+              height: 1,
+            );
+            final iconSize = compact ? 32.0 : 42.0;
+            final gap = compact ? 4.0 : 8.0;
+            return Row(
+              mainAxisAlignment: alignEnd ? MainAxisAlignment.end : MainAxisAlignment.start,
+              children: [
+                if (alignEnd) ...[
+                  Text(tempText, style: tempStyle),
+                  SizedBox(width: gap),
+                ],
+                WeatherIllustration(kind: kind, isDay: isDay, size: iconSize, animate: true),
+                SizedBox(width: gap),
+                Flexible(
+                  child: Text(
+                    condition,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: compact ? 13.5 : 15,
+                      fontWeight: FontWeight.w600,
+                      color: _kText,
+                    ),
+                  ),
+                ),
+                if (!alignEnd) ...[
+                  SizedBox(width: gap),
+                  Text(tempText, style: tempStyle),
+                ],
+              ],
+            );
+          },
         ),
       ],
     );

@@ -526,43 +526,54 @@ class _AlarmEditorSheetState extends State<_AlarmEditorSheet> {
               ],
             ),
             const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                for (var i = 1; i <= 7; i++)
-                  GestureDetector(
-                    onTap: () => setState(() {
-                      if (!_days.add(i)) _days.remove(i);
-                    }),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 160),
-                      width: 42,
-                      height: 42,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: _days.contains(i)
-                            ? scheme.primary
-                            : scheme.surfaceContainerLowest,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: _days.contains(i)
-                              ? scheme.primary
-                              : scheme.outlineVariant.withValues(alpha: 0.8),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                // 320dp 弹层内宽约 280：按可用宽度收紧星期圆点，避免 7×42 溢出。
+                final diameter = ((constraints.maxWidth - 24) / 7).clamp(
+                  28.0,
+                  42.0,
+                );
+                return Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    for (var i = 1; i <= 7; i++)
+                      GestureDetector(
+                        onTap: () => setState(() {
+                          if (!_days.add(i)) _days.remove(i);
+                        }),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 160),
+                          width: diameter,
+                          height: diameter,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: _days.contains(i)
+                                ? scheme.primary
+                                : scheme.surfaceContainerLowest,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: _days.contains(i)
+                                  ? scheme.primary
+                                  : scheme.outlineVariant.withValues(
+                                      alpha: 0.8,
+                                    ),
+                            ),
+                          ),
+                          child: Text(
+                            _dayNames[i - 1],
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: _days.contains(i)
+                                  ? scheme.onPrimary
+                                  : scheme.onSurfaceVariant,
+                            ),
+                          ),
                         ),
                       ),
-                      child: Text(
-                        _dayNames[i - 1],
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: _days.contains(i)
-                              ? scheme.onPrimary
-                              : scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
+                  ],
+                );
+              },
             ),
             const SizedBox(height: 20),
             // 自定义闹钟铃声：系统默认 / 选择本地音频 / 应用内录音 / 试听

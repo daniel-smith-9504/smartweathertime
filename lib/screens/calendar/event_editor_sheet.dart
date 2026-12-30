@@ -232,29 +232,35 @@ class _EventEditorSheetState extends State<_EventEditorSheet> {
             // 颜色
             Text('颜色标签', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: scheme.onSurface)),
             const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                for (var i = 0; i < kEventColors.length; i++)
-                  GestureDetector(
-                    onTap: () => setState(() => _colorIndex = i),
-                    behavior: HitTestBehavior.opaque,
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 180),
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: kEventColors[i],
-                        shape: BoxShape.circle,
-                        border: _colorIndex == i ? Border.all(color: scheme.onSurface, width: 2.5) : null,
-                        boxShadow: _colorIndex == i
-                            ? [BoxShadow(color: kEventColors[i].withValues(alpha: 0.45), blurRadius: 10, spreadRadius: 1)]
-                            : null,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (var i = 0; i < kEventColors.length; i++)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: GestureDetector(
+                        onTap: () => setState(() => _colorIndex = i),
+                        behavior: HitTestBehavior.opaque,
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: kEventColors[i],
+                            shape: BoxShape.circle,
+                            border: _colorIndex == i ? Border.all(color: scheme.onSurface, width: 2.5) : null,
+                            boxShadow: _colorIndex == i
+                                ? [BoxShadow(color: kEventColors[i].withValues(alpha: 0.45), blurRadius: 10, spreadRadius: 1)]
+                                : null,
+                          ),
+                          child: _colorIndex == i ? const Icon(Icons.check_rounded, color: Colors.white, size: 20) : null,
+                        ),
                       ),
-                      child: _colorIndex == i ? const Icon(Icons.check_rounded, color: Colors.white, size: 20) : null,
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
             const SizedBox(height: 14),
             TextField(

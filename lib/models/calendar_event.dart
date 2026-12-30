@@ -105,14 +105,35 @@ class CalendarEvent {
         'remindBefore': remindBefore,
       };
 
-  factory CalendarEvent.fromJson(Map<String, dynamic> j) => CalendarEvent(
-        id: j['id'] as String,
-        title: j['title'] as String? ?? '',
-        date: j['date'] as String,
-        minutes: (j['minutes'] as num?)?.toInt(),
-        note: j['note'] as String? ?? '',
-        colorIndex: (j['colorIndex'] as num?)?.toInt() ?? 0,
-        createdAt: j['createdAt'] == null ? null : DateTime.tryParse(j['createdAt'] as String),
-        remindBefore: (j['remindBefore'] as num?)?.toInt(),
-      );
+  factory CalendarEvent.fromJson(Map<String, dynamic> j) {
+    final id = j['id'];
+    final date = j['date'];
+    if (id is! String || id.isEmpty || date is! String) {
+      throw const FormatException('日程缺少 id 或日期');
+    }
+    // 校验 yyyy-MM-dd，避免损坏的日期在后续提醒 / 展示时崩溃。
+    final p = date.split('-');
+    if (p.length != 3) throw const FormatException('日程日期格式错误');
+    final y = int.tryParse(p[0]);
+    final m = int.tryParse(p[1]);
+    final d = int.tryParse(p[2]);
+    if (y == null || m == null || d == null) {
+      throw const FormatException('日程日期格式错误');
+    }
+    final parsed = DateTime(y, m, d);
+    if (parsed.year != y || parsed.month != m || parsed.day != d) {
+      throw const FormatException('日程日期不存在');
+    }
+    final rawMinutes = (j['minutes'] as num?)?.toInt();
+    return CalendarEvent(
+      id: id,
+      title: j['title'] as String? ?? '',
+      date: date,
+      minutes: rawMinutes?.clamp(0, 1439).toInt(),
+      note: j['note'] as String? ?? '',
+      colorIndex: (j['colorIndex'] as num?)?.toInt() ?? 0,
+      createdAt: j['createdAt'] == null ? null : DateTime.tryParse(j['createdAt'] as String),
+      remindBefore: (j['remindBefore'] as num?)?.toInt(),
+    );
+  }
 }

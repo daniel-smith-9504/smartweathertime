@@ -288,71 +288,33 @@ class _WeatherTopBar extends StatelessWidget {
   }
 }
 
-class _HeroIconButton extends StatefulWidget {
+class _HeroIconButton extends StatelessWidget {
   const _HeroIconButton({
     required this.icon,
     required this.tooltip,
     required this.sky,
     this.onTap,
-    this.spinning = false,
   });
 
   final IconData icon;
   final String tooltip;
   final SkyStyle sky;
   final VoidCallback? onTap;
-  final bool spinning;
-
-  @override
-  State<_HeroIconButton> createState() => _HeroIconButtonState();
-}
-
-class _HeroIconButtonState extends State<_HeroIconButton> with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 900),
-  );
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.spinning) _controller.repeat();
-  }
-
-  @override
-  void didUpdateWidget(covariant _HeroIconButton oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.spinning && !_controller.isAnimating) {
-      _controller.repeat();
-    } else if (!widget.spinning && _controller.isAnimating) {
-      _controller.stop();
-      _controller.value = 0;
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
     return Tooltip(
-      message: widget.tooltip,
+      message: tooltip,
       child: Material(
         color: Colors.transparent,
         shape: const CircleBorder(),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: widget.onTap,
+          onTap: onTap,
           child: SizedBox(
             width: 42,
             height: 42,
-            child: RotationTransition(
-              turns: _controller,
-              child: Icon(widget.icon, size: 24, color: widget.sky.onHero),
-            ),
+            child: Icon(icon, size: 24, color: sky.onHero),
           ),
         ),
       ),

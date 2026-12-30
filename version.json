@@ -1,6 +1,6 @@
 {
-  "versionName": "1.14.0",
-  "versionCode": 19,
-  "apkUrl": "https://github.com/daniel-smith-9504/smartweathertime/releases/download/v1.14.0/qingshi-v1.14.0.apk",
-  "notes": "移除圣诞树、跨年与生日/纪念日倒计时模块及日历入口；保留 Open-Meteo 默认天气源、今日诗句与今日宜、闹钟自定义铃音、Breezy 风格天气常驻通知与桌面小组件。"
+  "versionName": "1.15.0",
+  "versionCode": 20,
+  "apkUrl": "https://github.com/daniel-smith-9504/smartweathertime/releases/download/v1.15.0/qingshi-v1.15.0.apk",
+  "notes": "稳定性与体验打磨：修复检查更新在断网时误报「已是最新版本」、日历跨午夜自动更新今天、城市搜索过期结果覆盖、损坏本地数据导致启动失败；修复 360dp 小屏紫外线与太阳卡片文字溢出；清理全部静态分析告警。"
 }

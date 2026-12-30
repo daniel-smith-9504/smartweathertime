@@ -334,8 +334,9 @@ void main() {
       final requested = <Uri>[];
       final client = MockClient((req) async {
         requested.add(req.url);
-        if (req.url.host == 'air-quality-api.open-meteo.com')
+        if (req.url.host == 'air-quality-api.open-meteo.com') {
           return jsonResponse(airPayload());
+        }
         return jsonResponse(forecastPayload());
       });
       final before = DateTime.now();
@@ -438,8 +439,9 @@ void main() {
 
     test('空气质量接口失败不影响主预报', () async {
       final client = MockClient((req) async {
-        if (req.url.host == 'air-quality-api.open-meteo.com')
+        if (req.url.host == 'air-quality-api.open-meteo.com') {
           return http.Response('oops', 500);
+        }
         return jsonResponse(forecastPayload());
       });
       final data = await WeatherService(client: client)
@@ -451,8 +453,9 @@ void main() {
 
     test('空气质量为空对象时 air 为 null', () async {
       final client = MockClient((req) async {
-        if (req.url.host == 'air-quality-api.open-meteo.com')
+        if (req.url.host == 'air-quality-api.open-meteo.com') {
           return jsonResponse({'current': <String, dynamic>{}});
+        }
         return jsonResponse(forecastPayload());
       });
       final data = await WeatherService(client: client)
@@ -464,8 +467,9 @@ void main() {
       final payload = forecastPayload();
       payload['current'] = {'time': '2026-12-20T21:30'};
       final client = MockClient((req) async {
-        if (req.url.host == 'air-quality-api.open-meteo.com')
+        if (req.url.host == 'air-quality-api.open-meteo.com') {
           return jsonResponse(airPayload());
+        }
         return jsonResponse(payload);
       });
       final data = await WeatherService(client: client)
@@ -485,8 +489,9 @@ void main() {
 
     test('预报接口返回非 200 时抛出友好错误', () async {
       final client = MockClient((req) async {
-        if (req.url.host == 'air-quality-api.open-meteo.com')
+        if (req.url.host == 'air-quality-api.open-meteo.com') {
           return jsonResponse(airPayload());
+        }
         return http.Response('unavailable', 503);
       });
       await expectLater(
@@ -503,8 +508,9 @@ void main() {
 
     test('接口返回 error 对象时透传原因', () async {
       final client = MockClient((req) async {
-        if (req.url.host == 'air-quality-api.open-meteo.com')
+        if (req.url.host == 'air-quality-api.open-meteo.com') {
           return jsonResponse(airPayload());
+        }
         return jsonResponse({
           'error': true,
           'reason': 'Latitude must be in range',
@@ -524,8 +530,9 @@ void main() {
 
     test('缺少必要字段时抛出格式异常', () async {
       final client = MockClient((req) async {
-        if (req.url.host == 'air-quality-api.open-meteo.com')
+        if (req.url.host == 'air-quality-api.open-meteo.com') {
           return jsonResponse(airPayload());
+        }
         return jsonResponse({'timezone': 'Asia/Shanghai'});
       });
       await expectLater(
@@ -542,8 +549,9 @@ void main() {
 
     test('响应不是合法 JSON 时抛出解析失败', () async {
       final client = MockClient((req) async {
-        if (req.url.host == 'air-quality-api.open-meteo.com')
+        if (req.url.host == 'air-quality-api.open-meteo.com') {
           return jsonResponse(airPayload());
+        }
         return http.Response('<html>not json</html>', 200);
       });
       await expectLater(
@@ -1051,8 +1059,9 @@ void main() {
             },
           ]);
         }
-        if (req.url.path == '/wtr-v3/location/city/search')
+        if (req.url.path == '/wtr-v3/location/city/search') {
           return jsonResponse(<Map<String, dynamic>>[]);
+        }
         return http.Response('not found', 404);
       });
       final service = WeatherService(client: client, api: WeatherApi.china);
@@ -1126,10 +1135,12 @@ void main() {
       ];
       MockClient build(http.Response Function() minutely) =>
           MockClient((req) async {
-            if (req.url.path == '/wtr-v3/location/city/geo')
+            if (req.url.path == '/wtr-v3/location/city/geo') {
               return jsonResponse(geo);
-            if (req.url.path == '/wtr-v3/weather/all')
+            }
+            if (req.url.path == '/wtr-v3/weather/all') {
               return jsonResponse(chinaAllPayload());
+            }
             return minutely();
           });
       final service = WeatherService(
@@ -1675,10 +1686,12 @@ void main() {
       final calls = <MethodCall>[];
       messenger.setMockMethodCallHandler(channel, (call) async {
         calls.add(call);
-        if (call.method == 'getTimer')
+        if (call.method == 'getTimer') {
           return '{"id":"smartweathertime-timer","endAt":123}';
-        if (call.method == 'getStatus')
+        }
+        if (call.method == 'getStatus') {
           return <String, dynamic>{'overlayAllowed': true};
+        }
         return true;
       });
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));

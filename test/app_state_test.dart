@@ -145,6 +145,34 @@ void main() {
       expect(state.selectedWeather?.current.temp, isNotNull);
     });
 
+    test('本地日程 / 闹钟 / 世界时钟中的损坏条目被跳过，其余正常加载', () async {
+      SharedPreferences.setMockInitialValues({
+        Storage.kCities: jsonEncode([shanghai.toJson()]),
+        Storage.kEvents: jsonEncode([
+          {'id': 'bad-date', 'title': '坏日期', 'date': '2026-13-40'},
+          {'id': 'no-date', 'title': '无日期'},
+          const CalendarEvent(id: 'ok', title: '正常日程', date: '2026-12-20', minutes: 600).toJson(),
+          'not-a-map',
+        ]),
+        Storage.kAlarms: jsonEncode([
+          {'id': 'broken'},
+          const Alarm(id: 'ok', hour: 7, minute: 30).toJson(),
+        ]),
+        Storage.kWorldClocks: jsonEncode([
+          {'bad': true},
+          const WorldClockCity(id: 'paris', name: '巴黎', timezone: 'Europe/Paris', country: '法国').toJson(),
+        ]),
+      });
+      final state = await makeState();
+      await state.init();
+      await flush();
+      expect(state.initialized, isTrue);
+      expect(state.events.map((e) => e.id).toList(), ['ok']);
+      expect(state.events.single.minutes, 600);
+      expect(state.alarms.map((a) => a.id).toList(), ['ok']);
+      expect(state.worldClocks.map((c) => c.id).toList(), ['paris']);
+    });
+
     test('有过期缓存且刷新失败时：仍展示缓存并记录错误', () async {
       final cached = buildSampleWeather(temp: -3);
       final stale = WeatherDataForCache(cached, fetchedAt: DateTime.now().subtract(const Duration(minutes: 30)));

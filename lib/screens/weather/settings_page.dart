@@ -448,17 +448,13 @@ class _ChoiceTile extends StatelessWidget {
   const _ChoiceTile({
     required this.selected,
     required this.title,
-    this.subtitle,
     required this.onTap,
     this.badge,
-    this.footnote,
   });
 
   final bool selected;
   final String title;
   final String? badge;
-  final String? subtitle;
-  final String? footnote;
   final VoidCallback onTap;
 
   @override
@@ -513,21 +509,6 @@ class _ChoiceTile extends StatelessWidget {
                       ],
                     ],
                   ),
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 3),
-                    Text(subtitle!, style: TextStyle(fontSize: 12, height: 1.45, color: scheme.onSurfaceVariant)),
-                  ],
-                  if (footnote != null) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      footnote!,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: scheme.onSurfaceVariant.withValues(alpha: 0.85),
-                      ),
-                    ),
-                  ],
                 ],
               ),
             ),

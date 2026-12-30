@@ -23,7 +23,6 @@ const Color _kCard2 = Color(0xFF232B31);
 const Color _kCyan = Color(0xFF4FC3F7);
 const Color _kText = Color(0xFFECF2F6);
 const Color _kSub = Color(0xFFA8B5BF);
-const Color _kAccent = Color(0xFFFFC266);
 
 extension DetailChartUi on DetailChart {
   String get title => switch (this) {
@@ -210,7 +209,7 @@ class _WeatherDetailPageState extends State<WeatherDetailPage> with TickerProvid
                               switchOutCurve: Curves.easeInCubic,
                               layoutBuilder: (currentChild, previousChildren) => Stack(
                                 fit: StackFit.expand,
-                                children: [...previousChildren, if (currentChild != null) currentChild],
+                                children: [...previousChildren, ?currentChild],
                               ),
                               transitionBuilder: (child, animation) {
                                 final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
@@ -674,14 +673,13 @@ class _InfoCard extends StatelessWidget {
 }
 
 class _SectionHeading extends StatelessWidget {
-  const _SectionHeading(this.text, {this.top = 20});
+  const _SectionHeading(this.text);
   final String text;
-  final double top;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.only(top: top, bottom: 10, left: 4),
+      padding: const EdgeInsets.only(top: 20, bottom: 10, left: 4),
       child: Text(text, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: _kText)),
     );
   }
@@ -732,11 +730,6 @@ List<HourlyPoint> _hoursOf(WeatherData data, DailyPoint day) {
 }
 
 String _clockText(DateTime t) => Fmt.clock(t, true);
-
-double _normHigh(DailyPoint day, TempUnit unit) {
-  final base = dataSafeAvg(day, unit);
-  return base;
-}
 
 double dataSafeAvg(DailyPoint day, TempUnit unit) => Fmt.convertTemp(day.tempMax ?? day.tempMin ?? 0, unit);
 
@@ -791,7 +784,6 @@ class _ConditionsView extends StatelessWidget {
     final hours = _hoursOf(data, day);
     final normals = _normalHighLow(data, unit);
     final high = Fmt.convertTemp(day.tempMax ?? day.tempMin ?? 0, unit);
-    final low = Fmt.convertTemp(day.tempMin ?? day.tempMax ?? 0, unit);
     final deviation = high - normals.high;
     final hourTempsC = hours.where((h) => h.temp != null).map((h) => h.temp!).toList();
     final avgC = hourTempsC.isNotEmpty
@@ -824,7 +816,7 @@ class _ConditionsView extends StatelessWidget {
             Expanded(
               child: _DayNightBlock(
                 label: '夜间',
-                kind: day.nightKind ?? day.kind,
+                kind: day.nightKind,
                 isDay: false,
                 condition: day.nightLabel,
                 tempText: Fmt.temp(day.tempMin ?? day.tempMax ?? 0, unit),
@@ -1596,8 +1588,8 @@ class _MiniLinePainter extends CustomPainter {
     const right = 40.0;
     final plotW = size.width - left - right;
     final plotH = size.height - top - bottom;
-    var maxV = [...values, if (normal != null) normal!].reduce(math.max);
-    var minV = [...values, if (normal != null) normal!].reduce(math.min);
+    var maxV = [...values, ?normal].reduce(math.max);
+    var minV = [...values, ?normal].reduce(math.min);
     if ((maxV - minV).abs() < 1) {
       maxV += 1;
       minV -= 1;
@@ -2840,7 +2832,7 @@ class _AstroRow extends StatelessWidget {
             ),
           ),
           Text(trailing, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: _kText)),
-          if (trailingWidget != null) trailingWidget!,
+          ?trailingWidget,
         ],
       ),
     );
@@ -2977,10 +2969,10 @@ class _HumidityView extends StatelessWidget {
         .where((h) => h.dewPoint != null || dewPointApprox(h.temp, h.humidity) != null)
         .map((h) => h.dewPoint ?? dewPointApprox(h.temp, h.humidity)!)
         .toList();
-    final hum = ((dayIndex == 0 ? cur.humidity : (day.humidityAvg ?? (humVals.isNotEmpty ? _avgOf(humVals) : null))) ??
-            cur.humidity ?? 0)
-        .clamp(0, 100)
-        .toDouble();
+    final rawHum = dayIndex == 0
+        ? cur.humidity
+        : (day.humidityAvg ?? (humVals.isNotEmpty ? _avgOf(humVals) : cur.humidity));
+    final hum = rawHum.clamp(0, 100).toDouble();
     final dewC = dayIndex == 0
         ? (cur.dewPoint ?? dewPointApprox(cur.temp, cur.humidity))
         : (day.dewPointAvg ?? (dewVals.isNotEmpty ? _avgOf(dewVals) : null));

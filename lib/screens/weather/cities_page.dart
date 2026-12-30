@@ -38,6 +38,8 @@ class _CitiesPageState extends State<CitiesPage> {
 
   void _onQueryChanged(String value) {
     _debounce?.cancel();
+    // 只要输入变化，就让之前尚未返回的搜索请求失效，避免旧结果覆盖新关键词。
+    _requestSeq++;
     final q = value.trim();
     if (q.isEmpty) {
       setState(() {
@@ -208,7 +210,7 @@ class _CitiesPageState extends State<CitiesPage> {
               itemBuilder: (context, i) {
                 final city = app.cities[i];
                 return Padding(
-                  key: ValueKey('city-${city.key}-$i'),
+                  key: ValueKey('city-${city.key}'),
                   padding: const EdgeInsets.only(bottom: 10),
                   child: _SavedCityTile(
                     city: city,

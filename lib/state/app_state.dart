@@ -103,11 +103,8 @@ class AppState extends ChangeNotifier {
     _geoService.ipProvider = settings.geoProvider;
 
     final rawCities = _storage.readJson(Storage.kCities);
-    if (rawCities is List) {
-      cities = rawCities
-          .whereType<Map>()
-          .map((e) => City.fromJson(Map<String, dynamic>.from(e)))
-          .toList();
+    if (rawCities != null) {
+      cities = _parseStoredList(rawCities, City.fromJson);
     }
     final savedIndex = _storage.readJson(Storage.kSelectedCity);
     if (savedIndex is int && savedIndex >= 0 && savedIndex < cities.length) {
@@ -130,37 +127,21 @@ class AppState extends ChangeNotifier {
     }
 
     final rawEvents = _storage.readJson(Storage.kEvents);
-    if (rawEvents is List) {
-      events =
-          rawEvents
-              .whereType<Map>()
-              .map((e) => CalendarEvent.fromJson(Map<String, dynamic>.from(e)))
-              .toList()
-            ..sort(_compareEvents);
-    }
+    events = _parseStoredList(rawEvents, CalendarEvent.fromJson)
+      ..sort(_compareEvents);
     final rawAlarms = _storage.readJson(Storage.kAlarms);
-    if (rawAlarms is List) {
-      alarms =
-          rawAlarms
-              .whereType<Map>()
-              .map((e) => Alarm.fromJson(Map<String, dynamic>.from(e)))
-              .toList()
-            ..sort(
-              (a, b) =>
-                  (a.hour * 60 + a.minute).compareTo(b.hour * 60 + b.minute),
-            );
-    }
+    alarms = _parseStoredList(rawAlarms, Alarm.fromJson)
+      ..sort(
+        (a, b) => (a.hour * 60 + a.minute).compareTo(b.hour * 60 + b.minute),
+      );
     final rawClocks = _storage.readJson(Storage.kWorldClocks);
-    if (rawClocks is List) {
-      worldClocks = rawClocks
-          .whereType<Map>()
-          .map((e) => WorldClockCity.fromJson(Map<String, dynamic>.from(e)))
-          .toList();
-    } else if (rawClocks == null) {
+    if (rawClocks == null) {
       // 首次启动：预置三座城市，世界时钟页开箱即用。
       worldClocks = kWorldCities
           .where((c) => ['london', 'nyc', 'tokyo'].contains(c.id))
           .toList();
+    } else {
+      worldClocks = _parseStoredList(rawClocks, WorldClockCity.fromJson);
     }
     if (cities.isEmpty) {
       City? located;
@@ -238,10 +219,22 @@ class AppState extends ChangeNotifier {
       }
       updateState = 'available';
       notifyListeners();
+    } on UpdateCheckException catch (e) {
+      _restoreUpdateStateAfterCheckFailure();
+      if (!silent) updateMessage = e.message;
+      notifyListeners();
     } catch (_) {
-      if (updateState == 'checking') updateState = 'idle';
+      _restoreUpdateStateAfterCheckFailure();
       if (!silent) updateMessage = '检查更新失败，请稍后重试';
       notifyListeners();
+    }
+  }
+
+  /// 检查失败时：如果此前已经发现了可用更新，恢复为「可更新」状态，
+  /// 避免重新检查失败把更新提示条一并弄没。
+  void _restoreUpdateStateAfterCheckFailure() {
+    if (updateState == 'checking') {
+      updateState = availableUpdate != null ? 'available' : 'idle';
     }
   }
 
@@ -382,8 +375,9 @@ class AppState extends ChangeNotifier {
     if (_loading.contains(key)) return;
     if (!force && !needsRefresh(city)) return;
     // 静默刷新时若本会话已经成功拉取过且数据新鲜，则跳过。
-    if (silent && _refreshedThisSession.contains(key) && !needsRefresh(city))
+    if (silent && _refreshedThisSession.contains(key) && !needsRefresh(city)) {
       return;
+    }
 
     _loading.add(key);
     _errors.remove(key);
@@ -892,6 +886,24 @@ class AppState extends ChangeNotifier {
     };
     await NativeBridge.setWeather(jsonEncode(payload));
   }
+}
+
+/// 容错解析本地存储的列表：逐条转换，跳过损坏的单条记录而不是让整个启动失败。
+List<T> _parseStoredList<T>(
+  dynamic raw,
+  T Function(Map<String, dynamic>) fromJson,
+) {
+  final out = <T>[];
+  if (raw is! List) return out;
+  for (final item in raw) {
+    if (item is! Map) continue;
+    try {
+      out.add(fromJson(Map<String, dynamic>.from(item)));
+    } catch (_) {
+      // 忽略损坏的条目，保留其余有效数据。
+    }
+  }
+  return out;
 }
 
 /// 首次启动、无法 IP 定位时的兜底城市。

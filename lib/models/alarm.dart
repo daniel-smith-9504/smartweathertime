@@ -45,12 +45,14 @@ class Alarm {
   String get repeatLabel {
     if (repeatDays.isEmpty) return '仅一次';
     if (repeatDays.length == 7) return '每天';
-    if (repeatDays.length == 5 && [1, 2, 3, 4, 5].every(repeatDays.contains))
+    if (repeatDays.length == 5 && [1, 2, 3, 4, 5].every(repeatDays.contains)) {
       return '工作日';
+    }
     if (repeatDays.length == 2 &&
         repeatDays.contains(6) &&
-        repeatDays.contains(7))
+        repeatDays.contains(7)) {
       return '周末';
+    }
     const names = {
       1: '周一',
       2: '周二',
@@ -87,8 +89,9 @@ class Alarm {
     if (!enabled) return false;
     if (hour != now.hour || minute != now.minute) return false;
     if (lastRung != null && !lastRung.isBefore(thisMinute)) return false;
-    if (repeatDays.isNotEmpty && !repeatDays.contains(now.weekday))
+    if (repeatDays.isNotEmpty && !repeatDays.contains(now.weekday)) {
       return false;
+    }
     return true;
   }
 

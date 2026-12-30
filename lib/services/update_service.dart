@@ -32,6 +32,17 @@ class AppUpdateInfo {
   String get mirrorUrl => UpdateService.viaProxy(apkUrl);
 }
 
+/// 检查更新时所有清单地址都不可用（网络失败、被拦截或返回内容异常）。
+/// 与「已是最新版本」区分开，避免离线时误报「已是最新版本」。
+class UpdateCheckException implements Exception {
+  const UpdateCheckException([this.message = '检查更新失败，请检查网络后重试']);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 /// 检查 GitHub 仓库根目录的 `version.json`，通过 GH-Proxy 镜像下载新版本 APK。
 class UpdateService {
   UpdateService({
@@ -59,8 +70,9 @@ class UpdateService {
     return [viaProxy(raw), raw];
   }
 
-  /// 检查更新。有更高 versionCode 时返回更新信息，否则返回 null。
-  /// 网络异常时尝试下一个地址，全部失败返回 null（自动检查静默失败）。
+  /// 检查更新。有更高 versionCode 时返回更新信息；已是最新时返回 null。
+  /// 镜像失败、超时或返回内容异常时自动尝试下一个地址；
+  /// 全部地址都不可用时抛出 [UpdateCheckException]，不再把网络失败误报成「已是最新」。
   Future<AppUpdateInfo?> checkForUpdate() async {
     for (final url in manifestUrls) {
       try {
@@ -68,39 +80,56 @@ class UpdateService {
         if (resp.statusCode != 200) continue;
         // 显式按 UTF-8 解码，避免缺少 charset 响应头时中文更新说明乱码/解析失败。
         final body = utf8.decode(resp.bodyBytes, allowMalformed: true);
-        final info = parseManifest(body, currentVersionCode: currentVersionCode);
-        if (info != null) return info;
-        // 200 但版本不大于当前版本：说明已是最新，无需再试备用地址。
-        return null;
+        final info = _parseManifestOrThrow(body, currentVersionCode: currentVersionCode);
+        // 清单有效且版本不大于当前版本：说明已是最新，无需再试备用地址。
+        if (info == null) return null;
+        return info;
+      } on FormatException {
+        // 代理返回 200 的错误页或残缺清单：继续尝试下一个地址。
       } catch (_) {
         // 镜像失败或超时：继续尝试下一个地址。
       }
     }
-    return null;
+    throw const UpdateCheckException();
   }
 
   /// 解析并校验 `version.json`。只会接受来自本仓库 GitHub Releases 的 HTTPS APK 地址。
+  /// 内容不合法或地址不受信任时返回 null。
   static AppUpdateInfo? parseManifest(String body, {required int currentVersionCode}) {
     try {
-      final decoded = jsonDecode(body);
-      if (decoded is! Map) return null;
-      final m = Map<String, dynamic>.from(decoded);
-      final codeRaw = m['versionCode'];
-      final code = codeRaw is num ? codeRaw.toInt() : int.tryParse('$codeRaw');
-      final name = (m['versionName'] ?? '').toString().trim();
-      final apkUrl = (m['apkUrl'] ?? '').toString().trim();
-      if (code == null || code <= currentVersionCode || name.isEmpty || apkUrl.isEmpty) return null;
-      final uri = Uri.tryParse(apkUrl);
-      if (uri == null || uri.scheme != 'https' || uri.host != 'github.com') return null;
-      if (!uri.path.contains('/releases/download/')) return null;
-      return AppUpdateInfo(
-        versionName: name,
-        versionCode: code,
-        apkUrl: apkUrl,
-        notes: (m['notes'] ?? '').toString().trim(),
-      );
+      return _parseManifestOrThrow(body, currentVersionCode: currentVersionCode);
     } catch (_) {
       return null;
     }
+  }
+
+  /// 与 [parseManifest] 相同的校验规则，但清单格式不合法时抛出 [FormatException]，
+  /// 以便调用方区分「清单损坏」与「已是最新」。
+  static AppUpdateInfo? _parseManifestOrThrow(String body, {required int currentVersionCode}) {
+    final decoded = jsonDecode(body);
+    if (decoded is! Map) throw const FormatException('版本清单不是 JSON 对象');
+    final m = Map<String, dynamic>.from(decoded);
+    final codeRaw = m['versionCode'];
+    final code = codeRaw is num ? codeRaw.toInt() : int.tryParse('$codeRaw');
+    if (code == null) throw const FormatException('版本清单缺少有效的 versionCode');
+    if (code <= currentVersionCode) return null;
+    final name = (m['versionName'] ?? '').toString().trim();
+    final apkUrl = (m['apkUrl'] ?? '').toString().trim();
+    if (name.isEmpty || apkUrl.isEmpty) {
+      throw const FormatException('版本清单缺少版本名或下载地址');
+    }
+    final uri = Uri.tryParse(apkUrl);
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.host != 'github.com' ||
+        !uri.path.contains('/releases/download/')) {
+      throw const FormatException('版本清单中的下载地址不受信任');
+    }
+    return AppUpdateInfo(
+      versionName: name,
+      versionCode: code,
+      apkUrl: apkUrl,
+      notes: (m['notes'] ?? '').toString().trim(),
+    );
   }
 }

@@ -34,6 +34,13 @@ class _FakeUpdateService extends UpdateService {
   }
 }
 
+class _FailingUpdateService extends UpdateService {
+  @override
+  Future<AppUpdateInfo?> checkForUpdate() async {
+    throw const UpdateCheckException();
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -100,6 +107,56 @@ void main() {
     expect((await svc2.checkForUpdate())?.versionName, '1.9.9');
     expect(ok, hasLength(1));
     expect(ok.single, startsWith('https://gh-proxy.com/'));
+  });
+
+  test('所有清单地址都失败时抛出异常，不会把网络失败当成已是最新', () async {
+    final svc = UpdateService(
+      currentVersionCode: kAppVersionCode,
+      client: MockClient((req) async => http.Response('', 502)),
+    );
+    await expectLater(svc.checkForUpdate(), throwsA(isA<UpdateCheckException>()));
+  });
+
+  test('代理返回 200 错误页或残缺清单时继续回退原始地址', () async {
+    final requested = <String>[];
+    final svc = UpdateService(
+      currentVersionCode: kAppVersionCode,
+      client: MockClient((req) async {
+        requested.add(req.url.toString());
+        if (req.url.host == 'gh-proxy.com') {
+          return http.Response.bytes(utf8.encode('<html>upstream error</html>'), 200);
+        }
+        return http.Response.bytes(utf8.encode(jsonEncode(_manifest)), 200);
+      }),
+    );
+    final info = await svc.checkForUpdate();
+    expect(info?.versionName, '1.9.9');
+    expect(requested, hasLength(2));
+
+    // 原始地址也返回残缺清单：应视为失败而不是已是最新
+    final broken = UpdateService(
+      currentVersionCode: kAppVersionCode,
+      client: MockClient((req) async => http.Response.bytes(utf8.encode(jsonEncode({..._manifest, 'apkUrl': ''})), 200)),
+    );
+    await expectLater(broken.checkForUpdate(), throwsA(isA<UpdateCheckException>()));
+  });
+
+  test('AppState：手动检查更新遇到网络失败时提示失败，不显示已是最新版本', () async {
+    SharedPreferences.setMockInitialValues({});
+    final state = AppState(
+      storage: await Storage.create(),
+      weatherService: FakeWeatherService(),
+      geoService: FakeGeoService(),
+      updateService: _FailingUpdateService(),
+      enableAutoRefresh: false,
+    );
+    addTearDown(state.dispose);
+    await state.init();
+    await state.checkForUpdate();
+    expect(state.availableUpdate, isNull);
+    expect(state.updateState, 'idle');
+    expect(state.updateMessage, '检查更新失败，请检查网络后重试');
+    expect(state.updateMessage, isNot('已是最新版本'));
   });
 
   test('AppState：进入检查只提示更新，用户点击更新后才请求镜像下载并安装', () async {

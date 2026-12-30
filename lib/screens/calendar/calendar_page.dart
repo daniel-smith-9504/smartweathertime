@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/formatters.dart';
@@ -17,9 +19,12 @@ class CalendarPage extends StatefulWidget {
   State<CalendarPage> createState() => _CalendarPageState();
 }
 
-class _CalendarPageState extends State<CalendarPage> {
+class _CalendarPageState extends State<CalendarPage>
+    with WidgetsBindingObserver {
   late DateTime _month; // 当前展示月份的第一天
   late DateTime _selected; // 选中的日期（00:00）
+  late DateTime _knownToday; // 页面当前认定的“今天”，跨过午夜时自动更新
+  Timer? _midnightTimer;
 
   DateTime get _today {
     final n = DateTime.now();
@@ -29,9 +34,58 @@ class _CalendarPageState extends State<CalendarPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final t = _today;
+    _knownToday = t;
     _month = DateTime(t.year, t.month, 1);
     _selected = t;
+    _scheduleMidnightRefresh();
+  }
+
+  @override
+  void dispose() {
+    _midnightTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// 应用常驻后台时计时器可能被延迟，回到前台时再核对一次日期。
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshForNewDay();
+  }
+
+  void _scheduleMidnightRefresh() {
+    _midnightTimer?.cancel();
+    final now = DateTime.now();
+    final nextMidnight = DateTime(now.year, now.month, now.day + 1);
+    // 多等 1 秒，避免系统时间精度导致触发时仍处于前一天 23:59:59。
+    _midnightTimer = Timer(
+      nextMidnight.difference(now) + const Duration(seconds: 1),
+      _refreshForNewDay,
+    );
+  }
+
+  /// 跨过午夜后刷新“今天”：如果原本选中的是旧“今天”，自动跟随到新一天；
+  /// 如果原本停在旧“今天”所在月份，也跟随切到新月份。
+  void _refreshForNewDay() {
+    if (!mounted) return;
+    final t = _today;
+    if (t != _knownToday) {
+      final wasTodaySelected = _selected == _knownToday;
+      final wasViewingTodayMonth =
+          _month.year == _knownToday.year && _month.month == _knownToday.month;
+      setState(() {
+        _knownToday = t;
+        if (wasTodaySelected) {
+          _selected = t;
+          _month = DateTime(t.year, t.month, 1);
+        } else if (wasViewingTodayMonth) {
+          _month = DateTime(t.year, t.month, 1);
+        }
+      });
+    }
+    _scheduleMidnightRefresh();
   }
 
   void _changeMonth(int delta) {
@@ -43,9 +97,11 @@ class _CalendarPageState extends State<CalendarPage> {
   void _goToday() {
     final t = _today;
     setState(() {
+      _knownToday = t;
       _month = DateTime(t.year, t.month, 1);
       _selected = t;
     });
+    _scheduleMidnightRefresh();
   }
 
   void _select(DateTime date) {

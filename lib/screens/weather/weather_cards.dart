@@ -200,7 +200,7 @@ Future<void> showWeatherAlertsSheet(BuildContext context, List<WeatherAlert> ale
                   controller: controller,
                   padding: const EdgeInsets.fromLTRB(16, 6, 16, 32),
                   itemCount: alerts.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 12),
+                  separatorBuilder: (_, _) => const SizedBox(height: 12),
                   itemBuilder: (context, i) {
                     final alert = alerts[i];
                     final color = Color(alert.color);
@@ -510,7 +510,7 @@ class _DailyCardState extends State<DailyCard> {
                                       width: colW,
                                       child: Center(
                                         child: WeatherIllustration(
-                                          kind: days[i].nightKind ?? days[i].kind,
+                                          kind: days[i].nightKind,
                                           isDay: false,
                                           size: 26,
                                           animate: false,
@@ -1252,7 +1252,6 @@ class LifeAdviceCard extends StatelessWidget {
 // =============================================================================
 
 const Color _kMetricBg = Color(0xFF181B1F);
-const Color _kMetricBg2 = Color(0xFF23272C);
 const Color _kMetricFg = Color(0xFFF4F7F9);
 const Color _kMetricSub = Color(0xFFAAB6C0);
 
@@ -1272,7 +1271,6 @@ class MetricGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cur = data.current;
     final curDay = data.daily.isNotEmpty ? data.daily.first : null;
     final astro = astroInfoFor(data, curDay);
     final items = <Widget>[];
@@ -1866,7 +1864,7 @@ class _HumidityMetricCardState extends State<_HumidityMetricCard> with SingleTic
   @override
   Widget build(BuildContext context) {
     final cur = widget.data.current;
-    final hum = (cur.humidity ?? 0).clamp(0, 100).toDouble();
+    final hum = cur.humidity.clamp(0, 100).toDouble();
     final dew = cur.dewPoint ?? dewPointApprox(cur.temp, cur.humidity);
     return _MetricCardFrame(
       onTap: widget.onTap,
@@ -2116,32 +2114,39 @@ class _UvMetricCard extends StatelessWidget {
       child: CustomPaint(
         painter: _FlowerPainter(),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(28, 30, 28, 28),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const _UvTitle(),
-              const SizedBox(height: 2),
-              TweenAnimationBuilder<double>(
-                tween: Tween(end: uv),
-                duration: const Duration(milliseconds: 800),
-                curve: Curves.easeOutCubic,
-                builder: (context, v, _) => Text(
-                  v.round().toString(),
-                  style: const TextStyle(fontSize: 38, height: 1.04, fontWeight: FontWeight.w800, color: _kMetricFg),
-                ),
+          padding: const EdgeInsets.fromLTRB(22, 18, 22, 18),
+          child: Center(
+            // 小屏或系统字体放大时整体等比缩小，避免卡片内部纵向溢出。
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const _UvTitle(),
+                  const SizedBox(height: 2),
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(end: uv),
+                    duration: const Duration(milliseconds: 800),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, v, _) => Text(
+                      v.round().toString(),
+                      style: const TextStyle(fontSize: 38, height: 1.04, fontWeight: FontWeight.w800, color: _kMetricFg),
+                    ),
+                  ),
+                  Text(
+                    lvl.$1,
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: _kMetricFg),
+                  ),
+                  const SizedBox(height: 4),
+                  SizedBox(
+                    width: 112,
+                    height: 20,
+                    child: CustomPaint(painter: _UvDotsPainter(uv: uv)),
+                  ),
+                ],
               ),
-              Text(
-                lvl.$1,
-                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: _kMetricFg),
-              ),
-              const SizedBox(height: 4),
-              SizedBox(
-                width: 112,
-                height: 20,
-                child: CustomPaint(painter: _UvDotsPainter(uv: uv)),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -2291,10 +2296,22 @@ class _SunMetricCard extends StatelessWidget {
               ),
             ),
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(Fmt.clock(sr, true), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: _kMetricFg)),
-                Text(Fmt.clock(ss, true), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: _kMetricFg)),
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(Fmt.clock(sr, true), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: _kMetricFg)),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(Fmt.clock(ss, true), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: _kMetricFg)),
+                  ),
+                ),
               ],
             ),
           ],
@@ -2429,7 +2446,6 @@ class _SunMoonCardPainter extends CustomPainter {
     final r = math.min(w * 0.46, h * 0.92);
     final c = Offset(w / 2, baseY);
     final rect = Rect.fromCircle(center: c, radius: r);
-    final lineColor = isSun ? const Color(0xFFD7A23B) : const Color(0xFF7D93A9);
     // 地平虚线
     final dash = Paint()
       ..color = Colors.white.withValues(alpha: 0.18)

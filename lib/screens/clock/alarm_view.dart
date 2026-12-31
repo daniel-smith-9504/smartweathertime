@@ -134,44 +134,56 @@ class _AlarmTile extends StatelessWidget {
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        Text(
-                          alarm.timeText,
-                          style: TextStyle(
-                            fontSize: 42,
-                            fontWeight: FontWeight.w300,
-                            height: 1.02,
-                            letterSpacing: -0.5,
-                            color: activeColor,
+                        Flexible(
+                          flex: 3,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.bottomLeft,
+                            child: Text(
+                              alarm.timeText,
+                              style: TextStyle(
+                                fontSize: 42,
+                                fontWeight: FontWeight.w300,
+                                height: 1.02,
+                                letterSpacing: -0.5,
+                                color: activeColor,
+                              ),
+                            ),
                           ),
                         ),
                         if (alarm.label.isNotEmpty) ...[
                           const SizedBox(width: 9),
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 7),
-                            child: Container(
-                              constraints: const BoxConstraints(maxWidth: 130),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 9,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color:
-                                    (alarm.enabled
-                                            ? scheme.primary
-                                            : scheme.onSurfaceVariant)
-                                        .withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(9),
-                              ),
-                              child: Text(
-                                alarm.label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: alarm.enabled
-                                      ? scheme.primary
-                                      : scheme.onSurfaceVariant,
+                          Flexible(
+                            flex: 2,
+                            child: Padding(
+                              padding: const EdgeInsets.only(bottom: 7),
+                              child: Container(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 130,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color:
+                                      (alarm.enabled
+                                              ? scheme.primary
+                                              : scheme.onSurfaceVariant)
+                                          .withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(9),
+                                ),
+                                child: Text(
+                                  alarm.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: alarm.enabled
+                                        ? scheme.primary
+                                        : scheme.onSurfaceVariant,
+                                  ),
                                 ),
                               ),
                             ),
@@ -190,12 +202,16 @@ class _AlarmTile extends StatelessWidget {
                           color: scheme.onSurfaceVariant,
                         ),
                         const SizedBox(width: 4),
-                        Text(
-                          '${alarm.repeatLabel}${alarm.hasCustomSound ? ' · ${alarm.soundLabel}' : ''}${alarm.snoozeUntil != null ? ' · 稍后提醒中' : ''}',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: scheme.onSurfaceVariant,
-                            fontWeight: FontWeight.w600,
+                        Expanded(
+                          child: Text(
+                            '${alarm.repeatLabel}${alarm.hasCustomSound ? ' · ${alarm.soundLabel}' : ''}${alarm.snoozeUntil != null ? ' · 稍后提醒中' : ''}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: scheme.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       ],

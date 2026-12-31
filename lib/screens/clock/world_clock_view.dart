@@ -296,13 +296,13 @@ class _AddWorldCitySheetState extends State<_AddWorldCitySheet> {
           c.country.toLowerCase().contains(q) ||
           c.timezone.toLowerCase().contains(q);
     }).toList();
-    final now = DateTime.now();
 
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SizedBox(
         height: MediaQuery.sizeOf(context).height * 0.74,
-        child: Column(
+        child: ClockBuilder(
+          builder: (context, now) => Column(
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
@@ -400,6 +400,7 @@ class _AddWorldCitySheetState extends State<_AddWorldCitySheet> {
                     ),
             ),
           ],
+        ),
         ),
       ),
     );

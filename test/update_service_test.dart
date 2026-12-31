@@ -50,6 +50,14 @@ void main() {
         reason: '请同步 pubspec.yaml 与 lib/core/app_version.dart');
   });
 
+  test('仓库根 version.json 是合法 JSON 且与当前版本一致', () {
+    final raw = File('version.json').readAsStringSync();
+    final decoded = jsonDecode(raw) as Map<String, dynamic>;
+    expect(decoded['versionName'], kAppVersionName);
+    expect(decoded['versionCode'], kAppVersionCode);
+    expect(UpdateService.parseManifest(raw, currentVersionCode: kAppVersionCode - 1), isNotNull);
+  });
+
   test('version.json 解析：校验版本号与 HTTPS GitHub Releases 地址', () {
     final info = UpdateService.parseManifest(jsonEncode(_manifest), currentVersionCode: kAppVersionCode);
     expect(info, isNotNull);

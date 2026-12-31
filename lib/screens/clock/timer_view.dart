@@ -171,10 +171,14 @@ class _TimerViewState extends State<TimerView> {
   }
 
   void _addMinute() {
+    // 最长 3 小时：已经到上限时不再继续加时，保证与自定义时长的上限一致。
+    if (_duration >= _maxDuration) return;
+    var add = const Duration(minutes: 1);
+    if (_duration + add > _maxDuration) add = _maxDuration - _duration;
     setState(() {
-      _duration = _duration + const Duration(minutes: 1);
-      _remaining = _remaining + const Duration(minutes: 1);
-      if (_endAt != null) _endAt = _endAt!.add(const Duration(minutes: 1));
+      _duration = _duration + add;
+      _remaining = _remaining + add;
+      if (_endAt != null) _endAt = _endAt!.add(add);
     });
     if (_phase == _TimerPhase.running) _syncNative();
   }

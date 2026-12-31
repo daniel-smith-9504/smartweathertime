@@ -130,19 +130,35 @@ class Alarm {
     'soundName': soundName,
   };
 
-  factory Alarm.fromJson(Map<String, dynamic> j) => Alarm(
-    id: j['id'] as String,
-    hour: (j['hour'] as num).toInt(),
-    minute: (j['minute'] as num).toInt(),
-    label: j['label'] as String? ?? '',
-    enabled: j['enabled'] as bool? ?? true,
-    repeatDays: ((j['repeatDays'] as List?) ?? [])
-        .map((e) => (e as num).toInt())
-        .toSet(),
-    snoozeUntil: j['snoozeUntil'] == null
-        ? null
-        : DateTime.tryParse(j['snoozeUntil'] as String),
-    soundPath: j['soundPath'] as String? ?? '',
-    soundName: j['soundName'] as String? ?? '',
-  );
+  factory Alarm.fromJson(Map<String, dynamic> j) {
+    final id = j['id'] as String? ?? '';
+    final hour = (j['hour'] as num?)?.toInt();
+    final minute = (j['minute'] as num?)?.toInt();
+    if (id.isEmpty || hour == null || minute == null) {
+      throw const FormatException('闹钟缺少必要字段');
+    }
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+      throw const FormatException('闹钟时间超出范围');
+    }
+    final rawDays = (j['repeatDays'] as List?) ?? const [];
+    final repeatDays = <int>{};
+    for (final e in rawDays) {
+      if (e is! num) continue;
+      final d = e.toInt();
+      if (d >= 1 && d <= 7) repeatDays.add(d);
+    }
+    return Alarm(
+      id: id,
+      hour: hour,
+      minute: minute,
+      label: j['label'] as String? ?? '',
+      enabled: j['enabled'] as bool? ?? true,
+      repeatDays: repeatDays,
+      snoozeUntil: j['snoozeUntil'] == null
+          ? null
+          : DateTime.tryParse(j['snoozeUntil'] as String),
+      soundPath: j['soundPath'] as String? ?? '',
+      soundName: j['soundName'] as String? ?? '',
+    );
+  }
 }

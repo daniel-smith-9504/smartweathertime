@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smartweathertime/app.dart';
+import 'package:smartweathertime/models/alarm.dart';
 import 'package:smartweathertime/services/storage.dart';
 import 'package:smartweathertime/state/app_state.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
@@ -197,6 +198,28 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('保存闹钟'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await unmount(tester);
+    });
+
+    testWidgets('小屏 $label：闹钟列表长标签与长铃声名不溢出', (tester) async {
+      final state = await pumpSmallApp(tester, size: size);
+      await state.saveAlarm(
+        const Alarm(
+          id: 'small-screen-alarm',
+          hour: 7,
+          minute: 30,
+          label: '起床后先喝一杯温水再出门跑步',
+          soundPath: '/tmp/very-long-custom-sound-file-name.mp3',
+          soundName: '很长很长的自定义铃声文件名_录制于二〇二六年十二月三十一日凌晨.mp3',
+        ),
+      );
+      await tester.pump();
+      await tapTab(tester, '时钟');
+      await tester.tap(find.text('闹钟').first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('07:30'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await unmount(tester);
     });

@@ -629,11 +629,11 @@ void main() {
     expect(find.textContaining('当前使用 Open-Meteo'), findsOneWidget);
     expect(find.textContaining('ip.sb 通过 IP 粗略定位'), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.textContaining('版本 1.15.1'),
+      find.textContaining('版本 1.15.2'),
       300,
       scrollable: scrollable,
     );
-    expect(find.textContaining('版本 1.15.1'), findsOneWidget);
+    expect(find.textContaining('版本 1.15.2'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

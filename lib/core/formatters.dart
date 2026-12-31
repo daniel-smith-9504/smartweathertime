@@ -120,8 +120,9 @@ class Fmt {
   static bool isSameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
 
   static int daysBetween(DateTime from, DateTime to) {
-    final a = DateTime(from.year, from.month, from.day);
-    final b = DateTime(to.year, to.month, to.day);
+    // 按“日历日”比较：用 UTC 午夜相减，避免夏令时切换日 23 / 25 小时导致少算一天。
+    final a = DateTime.utc(from.year, from.month, from.day);
+    final b = DateTime.utc(to.year, to.month, to.day);
     return b.difference(a).inDays;
   }
 

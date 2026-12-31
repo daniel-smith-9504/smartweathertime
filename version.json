@@ -1,6 +1,6 @@
 {
-  "versionName": "1.15.1",
-  "versionCode": 21,
-  "apkUrl": "https://github.com/daniel-smith-9504/smartweathertime/releases/download/v1.15.1/qingshi-v1.15.1.apk",
-  "notes": "稳定性与体验打磨：进一步适配 320dp 超窄屏与 568dp 矮屏——修复湿度 / 月亮卡片、天气详情温度块、日历月份标题、日程颜色标签、秒表按钮行与闹钟星期行溢出；小屏冒烟测试同时覆盖 320×568 与 360×640。",
+  "versionName": "1.15.2",
+  "versionCode": 22,
+  "apkUrl": "https://github.com/daniel-smith-9504/smartweathertime/releases/download/v1.15.2/qingshi-v1.15.2.apk",
+  "notes": "稳定性与体验打磨：修复闹钟卡片在长标签 / 长铃声名与小屏下的溢出；闹钟数据校验、删除城市时清理天气缓存、跨夏令时日期计算、计时器加时上限、世界时钟选城时间实时刷新；新增详情页 11 分类 320×568 布局冒烟测试。"
 }

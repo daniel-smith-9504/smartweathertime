@@ -2224,9 +2224,24 @@ class _CloudCoverView extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 10),
-                        Text(row.name, style: TextStyle(fontSize: 15, fontWeight: active ? FontWeight.w800 : FontWeight.w600, color: _kText)),
-                        const Spacer(),
-                        Text(_cloudRange(row.from, row.to), style: const TextStyle(fontSize: 14, color: _kSub)),
+                        Expanded(
+                          flex: 2,
+                          child: Text(
+                            row.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 15, fontWeight: active ? FontWeight.w800 : FontWeight.w600, color: _kText),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          flex: 3,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerRight,
+                            child: Text(_cloudRange(row.from, row.to), style: const TextStyle(fontSize: 14, color: _kSub)),
+                          ),
+                        ),
                       ],
                     ),
                   );

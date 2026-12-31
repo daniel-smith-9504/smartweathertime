@@ -364,6 +364,21 @@ void main() {
       expect(snoozed.shouldRing(DateTime(2026, 12, 22, 7, 35)), isFalse);
     });
 
+    test('fromJson 校验时间范围并过滤非法重复日', () {
+      final ok = Alarm.fromJson({
+        'id': 'a1',
+        'hour': 6,
+        'minute': 30,
+        'repeatDays': [0, 1, 5, 8, 'x'],
+      });
+      expect(ok.hour, 6);
+      expect(ok.minute, 30);
+      expect(ok.repeatDays, {1, 5});
+      expect(() => Alarm.fromJson({'id': 'a2', 'hour': 24, 'minute': 0}), throwsFormatException);
+      expect(() => Alarm.fromJson({'id': 'a3', 'hour': 7, 'minute': 60}), throwsFormatException);
+      expect(() => Alarm.fromJson({'id': '', 'hour': 7, 'minute': 0}), throwsFormatException);
+    });
+
     test('JSON 往返与 copyWith', () {
       final a = Alarm(
         id: 'alarm-1',

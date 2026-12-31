@@ -1,5 +1,5 @@
 /// 应用当前版本：与 pubspec.yaml 的 `version: X.Y.Z+N` 保持一致（有单元测试校验同步）。
 library;
 
-const String kAppVersionName = '1.15.1';
-const int kAppVersionCode = 21;
+const String kAppVersionName = '1.15.2';
+const int kAppVersionCode = 22;

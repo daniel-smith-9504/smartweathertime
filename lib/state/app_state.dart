@@ -391,6 +391,8 @@ class AppState extends ChangeNotifier {
         admin1: city.admin1,
         isCurrentLocation: city.isCurrentLocation,
       );
+      // 拉取期间城市可能已被删除：丢弃这次结果，避免把已删除城市重新写回缓存。
+      if (!cities.any((c) => c.key == key)) return;
       _weather[key] = data;
       _refreshedThisSession.add(key);
       _errors.remove(key);
@@ -499,6 +501,9 @@ class AppState extends ChangeNotifier {
     if (index < 0 || index >= cities.length) return;
     final removed = cities.removeAt(index);
     _errors.remove(removed.key);
+    _weather.remove(removed.key);
+    _refreshedThisSession.remove(removed.key);
+    unawaited(_saveWeatherCache());
     if (cities.isEmpty) {
       cities.add(kDefaultCity);
       selectedCityIndex = 0;
@@ -601,7 +606,8 @@ class AppState extends ChangeNotifier {
   /// 从 [from] 当天起 [days] 天内的日程（按时间升序）。
   List<CalendarEvent> upcomingEvents(DateTime from, {int days = 30}) {
     final start = DateTime(from.year, from.month, from.day);
-    final end = start.add(Duration(days: days));
+    // 用日历日构造结束日，避免夏令时切换时按 24h 相加导致边界日期错位。
+    final end = DateTime(start.year, start.month, start.day + days);
     final list = events.where((e) {
       final d = parseDateKey(e.date);
       return !d.isBefore(start) && d.isBefore(end);
